@@ -6,6 +6,7 @@ import { getGlobalAudio } from '../utils/musicAudio.js'
 
 let engineStarted = false
 let engineInitialized = false
+let playbackAttempt = 0
 const R2_HOST = 'pub-17cd91d3e6a44ab4b50085daaf02beda.r2.dev' 
 
 function resolveSrc(src) {
@@ -58,7 +59,10 @@ export async function playCurrentTrack() {
   }
 
   const resolved = resolveSrc(song.src)
-  let playRetried = false
+  const attempt = ++playbackAttempt
+  const isCurrentAttempt = () => attempt === playbackAttempt
+    && musicStore.currentSong?.src === song.src
+    && musicStore.isPlaying
   musicStore.setPlaying(true)
 
   try {
@@ -70,16 +74,18 @@ export async function playCurrentTrack() {
 
     const vol = musicStore.volume
     audio.volume = Math.max(0, Math.min(1, Number.isFinite(vol) ? vol : 0.8))
-    await waitCanPlay(audio)
+    if (!resolved.startsWith('blob:')) await waitCanPlay(audio)
+    if (!isCurrentAttempt()) return false
     await audio.play()
+    if (!isCurrentAttempt()) return false
     if (audio.duration && Number.isFinite(audio.duration)) {
       musicStore.setDuration(audio.duration)
     }
     return true
   } catch (err) {
+    if (!isCurrentAttempt()) return false
     // R2 不稳定时降级到本地(同源,走 nginx)
-    if (resolved.includes(R2_HOST) && !playRetried) {
-      playRetried = true
+    if (resolved.includes(R2_HOST)) {
       const localUrl = resolved.replace('https://' + R2_HOST, window.location.origin + '/myweb')
       console.warn('[music] R2 失败,降级到本地', localUrl)
       try {
@@ -87,11 +93,14 @@ export async function playCurrentTrack() {
         audio.src = localUrl
         audio.load()
         await waitCanPlay(audio)
+        if (!isCurrentAttempt()) return false
         audio.volume = Math.max(0, Math.min(1, Number.isFinite(musicStore.volume) ? musicStore.volume : 0.8))
         await audio.play()
+        if (!isCurrentAttempt()) return false
         if (audio.duration && Number.isFinite(audio.duration)) musicStore.setDuration(audio.duration)
         return true
       } catch (err2) {
+        if (!isCurrentAttempt()) return false
         console.error('[music] 本地也失败', err2, { src: localUrl, readyState: audio.readyState })
       }
     }
@@ -109,6 +118,7 @@ export async function playTrackAtIndex(index) {
 }
 
 export function pausePlayback() {
+  playbackAttempt += 1
   const audio = getGlobalAudio()
   const musicStore = useMusicStore()
   musicStore.setPlaying(false)
@@ -177,9 +187,9 @@ function bindListeners(audio) {
   })
 
   audio.addEventListener('error', () => {
-    // R2 失败时由 playCurrentTrack 的 catch 统一处理并降级,这里只对非 R2 真正失败打 log
     const src = audio.src || ''
-    if (src.includes(R2_HOST)) return
+    // 这两类源的加载失败由 playCurrentTrack 处理。
+    if (src.includes(R2_HOST) || src.startsWith('blob:')) return
     console.error('[music] audio error', audio.error, src)
     musicStore.setPlaying(false)
   })

@@ -39,10 +39,12 @@ rsync -a --delete \
   --exclude='uploads/' \
   docs/ myweb/
 
-echo "==> seed git-tracked Content/*.html -> site-data/Content (add/update, never delete)"
-if ls Content/*.html >/dev/null 2>&1; then
-  cp -f Content/*.html "$SITE_DATA/Content/"
-fi
+echo "==> seed missing git-tracked articles in site-data/Content"
+for article in Content/*.html; do
+  [ -f "$article" ] || continue
+  target="$SITE_DATA/Content/${article##*/}"
+  [ -e "$target" ] || cp -n -- "$article" "$target"
+done
 # 首次迁移：若 site-data 空而旧 myweb 有数据，先搬过来（只补不覆盖）
 if [ ! -s "$SITE_DATA/data/posts.json" ] && [ -s myweb/data/posts.json ]; then
   echo "   migrate myweb/data/posts.json -> site-data/data/"

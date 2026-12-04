@@ -95,6 +95,10 @@
       </div>
     </header>
 
+    <div class="focus-phase-status" role="status">
+      <span v-if="phaseNotice">{{ phaseNotice }}</span>
+    </div>
+
     <main class="focus-shell">
       <section class="focus-primary">
         <div class="focus-timer" aria-label="专注计时器">
@@ -267,7 +271,47 @@
             >
           </label>
 
+          <div class="focus-music-panel__import">
+            <button
+              type="button"
+              class="focus-secondary-button"
+              :disabled="musicLibraryBusy || !musicLibraryReady"
+              @click="musicFileInput?.click()"
+            >导入 MP3</button>
+            <input
+              ref="musicFileInput"
+              type="file"
+              accept=".mp3,audio/mpeg"
+              multiple
+              hidden
+              @change="importMusic"
+            >
+            <p role="status">{{ musicImportStatus }}</p>
+          </div>
+
           <div class="focus-music-panel__list">
+            <template v-if="localTracks.length">
+              <p class="focus-music-panel__album">本地歌曲</p>
+              <div v-for="(track, index) in localTracks" :key="track.id" class="focus-music-panel__local-track">
+                <button
+                  type="button"
+                  class="focus-music-panel__track"
+                  :class="{ active: track.url === musicStore.currentSong?.src }"
+                  :title="track.name"
+                  @click="playMusicTrack(builtInTracks.length + index)"
+                >
+                  <span>{{ track.name }}</span>
+                  <i v-if="track.url === musicStore.currentSong?.src && musicStore.isPlaying" aria-hidden="true">▶</i>
+                </button>
+                <button
+                  type="button"
+                  class="focus-secondary-button"
+                  :aria-label="`移除 ${track.name}`"
+                  :disabled="musicLibraryBusy"
+                  @click="removeMusic(track)"
+                >移除</button>
+              </div>
+            </template>
             <template v-for="group in musicGroups" :key="group.source">
               <p class="focus-music-panel__album">{{ group.source }}</p>
               <button
@@ -412,6 +456,16 @@
                 <input v-model="autoStart" type="checkbox">
                 <span>自动进入下一阶段</span>
               </label>
+              <div class="focus-notification-setting">
+                <button
+                  v-if="notificationPermission === 'default'"
+                  type="button"
+                  class="focus-secondary-button"
+                  :disabled="requestingNotifications"
+                  @click="enableNotifications"
+                >开启系统通知</button>
+                <p class="focus-hint" role="status">{{ notificationStatus }}</p>
+              </div>
               <label class="focus-switch">
                 <input v-model="nativeCursor" type="checkbox" @change="onNativeCursorChange">
                 <span>使用系统原生鼠标指针</span>
@@ -460,6 +514,7 @@ import StudyRoomChatPanel from '../../components/platform/StudyRoomChatPanel.vue
 import { useMusicStore } from '../../store'
 import { playTrackAtIndex, pausePlayback } from '../../composables/useMusicPlayback'
 import { getGlobalAudio } from '../../utils/musicAudio'
+import { addFocusTracks, readFocusTracks, removeFocusTrack } from '../../utils/focusMusicLibrary'
 import { musicTracks } from '../../data/musicTracks'
 import { buildTrackList, groupTracksByAlbum } from '../../utils/music'
 import {
@@ -485,7 +540,13 @@ const currentMusicTitle = computed(() =>
   musicStore.currentSong?.title || '未选曲 · 点击顶部 ♪ 打开音乐面板'
 )
 const musicVolumePercent = computed(() => Math.round(musicStore.volume * 100))
-const musicGroups = computed(() => groupTracksByAlbum(buildTrackList(musicTracks)))
+const builtInTracks = buildTrackList(musicTracks)
+const musicGroups = groupTracksByAlbum(builtInTracks)
+const localTracks = ref([])
+const musicFileInput = ref(null)
+const musicLibraryBusy = ref(false)
+const musicLibraryReady = ref(false)
+const musicImportStatus = ref('保存在此浏览器')
 const currentMode = ref('focus')
 const isRunning = ref(false)
 const remainingSeconds = ref(25 * 60)
@@ -496,6 +557,15 @@ const completedFocusCount = ref(0)
 const autoStart = ref(true)
 const isFullscreen = ref(false)
 const message = ref('选择一个节奏，开始你的第一轮专注。')
+const phaseNotice = ref('')
+const notificationPermission = ref(getNotificationPermission())
+const requestingNotifications = ref(false)
+const notificationStatus = computed(() => ({
+  default: '允许通知后，计时结束时会弹出系统提醒。',
+  granted: '系统通知已开启。',
+  denied: '系统通知已被拦截，可在浏览器的站点设置中允许。',
+  unavailable: '此浏览器环境使用提示音和页面提醒。',
+})[notificationPermission.value])
 const stats = ref({ todayMinutes: 0, todaySessions: 0, weekMinutes: 0, weekSessions: 0 })
 const settings = ref({ focus: 25, short: 5, long: 15 })
 const settingsOpen = ref(false)
@@ -514,6 +584,9 @@ const historyRows = ref([])
 const backgroundIndex = ref(0)
 let tickTimer = null
 let audioContext = null
+let notificationWorker = null
+let phaseNoticeTimer = null
+let disposed = false
 const immersive = ref(false)
 let immersiveIdleTimer = null
 const onlineCount = ref(0)
@@ -608,12 +681,15 @@ function persistState() {
     dailyGoal: dailyGoal.value,
     backgroundIndex: backgroundIndex.value,
   }
-  localStorage.setItem(storageKey, JSON.stringify(payload))
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(payload))
+  } catch {}
 }
 
-function syncRemainingFromEnd() {
+function tick() {
   if (!isRunning.value || !endsAt.value) return
   remainingSeconds.value = Math.max(0, (endsAt.value - Date.now()) / 1000)
+  if (remainingSeconds.value <= 0) finishPhase()
 }
 
 function localDateKey(date = new Date()) {
@@ -625,13 +701,19 @@ function localDateKey(date = new Date()) {
 
 function startTimer() {
   if (remainingSeconds.value <= 0) remainingSeconds.value = totalSeconds.value
+  prepareChime()
+  phaseNotice.value = ''
   endsAt.value = Date.now() + remainingSeconds.value * 1000
   isRunning.value = true
   message.value = currentMode.value === 'focus' ? '保持节奏，只处理当前这一件事。' : '离开屏幕，让眼睛和大脑休息。'
 }
 
 function pauseTimer() {
-  syncRemainingFromEnd()
+  if (Date.now() >= endsAt.value) {
+    tick()
+    return
+  }
+  remainingSeconds.value = (endsAt.value - Date.now()) / 1000
   isRunning.value = false
   endsAt.value = null
   message.value = '计时已暂停，随时可以继续。'
@@ -646,6 +728,7 @@ function resetTimer() {
   isRunning.value = false
   endsAt.value = null
   remainingSeconds.value = totalSeconds.value
+  phaseNotice.value = ''
   message.value = '计时已重置。'
 }
 
@@ -663,43 +746,48 @@ function nextMode(shouldCount = true) {
   return 'focus'
 }
 
-async function finishPhase() {
+function finishPhase() {
   const finishedMode = currentMode.value
+  currentMode.value = nextMode()
+  remainingSeconds.value = totalSeconds.value
+  isRunning.value = autoStart.value
+  endsAt.value = isRunning.value ? Date.now() + remainingSeconds.value * 1000 : null
+
+  const completedLabel = finishedMode === 'focus' ? '专注结束' : '休息结束'
+  const nextLabel = isRunning.value
+    ? `已开始${currentModeLabel.value}。`
+    : `下一阶段是${currentModeLabel.value}。`
+  const notice = `${completedLabel}，${nextLabel}`
+  phaseNotice.value = notice
+  window.clearTimeout(phaseNoticeTimer)
+  phaseNoticeTimer = window.setTimeout(() => { phaseNotice.value = '' }, 8000)
+  message.value = notice
+  playChime()
+  void sendSystemNotification(completedLabel, nextLabel)
+
   if (finishedMode === 'focus') {
     const duration = settings.value.focus * 60
-    const localDay = localDateKey()
-    const history = JSON.parse(localStorage.getItem('cyinc-focus-history') || '[]')
-    history.push({ date: localDay, duration })
-    historyRows.value.push({ date: localDay, duration })
-    localStorage.setItem('cyinc-focus-history', JSON.stringify(history.slice(-500)))
+    const entry = { date: localDateKey(), duration }
+    historyRows.value.push(entry)
+    try {
+      const history = readLocalHistory()
+      history.push(entry)
+      localStorage.setItem('cyinc-focus-history', JSON.stringify(history.slice(-500)))
+    } catch {}
     stats.value.todayMinutes += Math.round(duration / 60)
     stats.value.todaySessions += 1
     stats.value.weekMinutes += Math.round(duration / 60)
     stats.value.weekSessions += 1
     if (isLoggedIn.value) {
-      try {
-        await createPomodoroSession({
-          duration_sec: duration,
-          task_label: taskLabel.value.trim() || null,
-          session_type: 'focus',
-        })
-      } catch {
-        message.value = '计时完成，但云端记录保存失败。'
-      }
+      void createPomodoroSession({
+        duration_sec: duration,
+        task_label: taskLabel.value.trim() || null,
+        session_type: 'focus',
+      }).catch(() => {
+        if (!disposed && message.value === notice) message.value = '计时完成，云端记录保存失败。'
+      })
     }
   }
-
-  currentMode.value = nextMode(finishedMode === 'focus')
-  remainingSeconds.value = totalSeconds.value
-  endsAt.value = null
-  isRunning.value = autoStart.value
-  if (isRunning.value) endsAt.value = Date.now() + remainingSeconds.value * 1000
-  message.value = autoStart.value
-    ? `${finishedMode === 'focus' ? '专注完成' : '休息完成'}，已进入${currentModeLabel.value}。`
-    : `${finishedMode === 'focus' ? '专注完成' : '休息完成'}，可以开始了。`
-  persistState()
-  playChime()
-  notify(`${finishedMode === 'focus' ? '专注完成' : '休息完成'}：${currentModeLabel.value}开始`)
 }
 
 function skipPhase() {
@@ -719,9 +807,75 @@ function removeTask(id) {
   tasks.value = tasks.value.filter(task => task.id !== id)
 }
 
-function ensureMusicPlaylist() {
-  if (!musicStore.playlist.length) {
-    musicStore.setPlaylist(buildTrackList(musicTracks))
+function syncMusicPlaylist() {
+  musicStore.setPlaylist([...builtInTracks, ...localTracks.value])
+}
+
+function appendLocalTracks(entries) {
+  localTracks.value.push(...entries.map(({ id, file }) => ({
+    id,
+    name: file.name.replace(/\.mp3$/i, '') || file.name,
+    url: URL.createObjectURL(file),
+  })))
+  syncMusicPlaylist()
+}
+
+async function loadLocalMusic() {
+  try {
+    const entries = await readFocusTracks()
+    if (disposed) return
+    appendLocalTracks(entries)
+    musicLibraryReady.value = true
+  } catch {
+    musicImportStatus.value = '无法读取本地歌曲，请检查浏览器的站点存储设置。'
+  }
+}
+
+async function importMusic(event) {
+  const files = Array.from(event.target.files)
+  event.target.value = ''
+  if (!files.length || musicLibraryBusy.value) return
+  const validFiles = files.filter(file => /\.mp3$/i.test(file.name) && file.size > 0)
+  if (!validFiles.length) {
+    musicImportStatus.value = '请选择有效的 MP3 文件。'
+    return
+  }
+
+  musicLibraryBusy.value = true
+  musicImportStatus.value = '正在导入…'
+  try {
+    const entries = await addFocusTracks(validFiles)
+    if (disposed) return
+    appendLocalTracks(entries)
+    const skipped = files.length - validFiles.length
+    musicImportStatus.value = skipped
+      ? `已导入 ${entries.length} 首，跳过 ${skipped} 个无效文件。`
+      : `已导入 ${entries.length} 首，保存在此浏览器。`
+  } catch {
+    musicImportStatus.value = '导入失败，请检查浏览器的可用存储空间。'
+  } finally {
+    musicLibraryBusy.value = false
+  }
+}
+
+async function removeMusic(track) {
+  if (musicLibraryBusy.value) return
+  musicLibraryBusy.value = true
+  try {
+    await removeFocusTrack(track.id)
+    if (disposed) return
+    if (musicStore.currentSong?.src === track.url) {
+      pausePlayback()
+      musicStore.resetPlayback()
+    }
+    localTracks.value = localTracks.value.filter(item => item.id !== track.id)
+    syncMusicPlaylist()
+    URL.revokeObjectURL(track.url)
+    musicImportStatus.value = '已移除歌曲。'
+  } catch {
+    musicImportStatus.value = '移除失败，请重试。'
+  } finally {
+    musicLibraryBusy.value = false
   }
 }
 
@@ -730,12 +884,10 @@ function toggleMusic() {
     pausePlayback()
     return
   }
-  ensureMusicPlaylist()
-  if (!musicStore.playlist.length) return
   const index = musicStore.currentIndex >= 0
     ? musicStore.currentIndex
     : Math.floor(Math.random() * musicStore.playlist.length)
-  void playTrackAtIndex(index)
+  void playMusicTrack(index)
 }
 
 function setMusicVolume(event) {
@@ -746,17 +898,22 @@ function setMusicVolume(event) {
   if (audio) audio.volume = musicStore.volume
 }
 
-function playMusicTrack(index) {
-  ensureMusicPlaylist()
-  void playTrackAtIndex(index)
+async function playMusicTrack(index) {
+  const song = musicStore.playlist[index]
+  if (!song) return
+  const played = await playTrackAtIndex(index)
+  if (!played && !disposed && song.src.startsWith('blob:') && musicStore.currentSong?.src === song.src
+      && getGlobalAudio()?.error) {
+    musicImportStatus.value = `无法播放「${song.title}」，请检查 MP3 文件。`
+  }
 }
 
 function playPrevTrack() {
-  if (musicStore.hasPrev()) void playTrackAtIndex(musicStore.currentIndex - 1)
+  if (musicStore.hasPrev()) void playMusicTrack(musicStore.currentIndex - 1)
 }
 
 function playNextTrack() {
-  if (musicStore.hasNext()) void playTrackAtIndex(musicStore.currentIndex + 1)
+  if (musicStore.hasNext()) void playMusicTrack(musicStore.currentIndex + 1)
 }
 
 function onMusicSeekInput(event) {
@@ -796,7 +953,7 @@ function switchBackground(step) {
 function scheduleImmersive() {
   if (immersiveIdleTimer) window.clearTimeout(immersiveIdleTimer)
   immersiveIdleTimer = window.setTimeout(() => {
-    if (isRunning.value && !settingsOpen.value) immersive.value = true
+    if (isRunning.value && !settingsOpen.value && !musicWindowOpen.value) immersive.value = true
   }, 3200)
 }
 
@@ -817,9 +974,18 @@ async function refreshOnlinePresence() {
   } catch {}
 }
 
-function playChime() {
+function prepareChime() {
   try {
-    audioContext = audioContext || new AudioContext()
+    const Context = window.AudioContext || window.webkitAudioContext
+    if (!Context) return
+    audioContext ||= new Context()
+    if (audioContext.state !== 'running') void audioContext.resume().catch(() => {})
+  } catch {}
+}
+
+function playChime() {
+  if (!audioContext) return
+  try {
     const now = audioContext.currentTime
     const gain = audioContext.createGain()
     gain.gain.setValueAtTime(0.001, now)
@@ -833,17 +999,80 @@ function playChime() {
       oscillator.connect(gain)
       oscillator.start(now + index * 0.12)
       oscillator.stop(now + 1.2)
+      if (index === 2) oscillator.onended = () => gain.disconnect()
     })
   } catch {}
 }
 
-function notify(text) {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
-  new Notification('CYINC 专注空间', { body: text })
+function getNotificationPermission() {
+  return window.isSecureContext && typeof Notification !== 'undefined'
+    && typeof Notification.requestPermission === 'function'
+    ? Notification.permission
+    : 'unavailable'
+}
+
+function prepareNotifications() {
+  if (!notificationWorker && navigator.serviceWorker) {
+    notificationWorker = navigator.serviceWorker.register(`${import.meta.env.BASE_URL}focus-notifications-worker.js`)
+      .then(registration => registration.active ? registration : navigator.serviceWorker.ready)
+      .catch(() => null)
+  }
+  return notificationWorker
+}
+
+async function enableNotifications() {
+  requestingNotifications.value = true
+  try {
+    await Notification.requestPermission()
+  } catch {
+    notificationPermission.value = 'unavailable'
+    return
+  } finally {
+    requestingNotifications.value = false
+  }
+  refreshNotificationPermission()
+}
+
+function refreshNotificationPermission() {
+  notificationPermission.value = getNotificationPermission()
+  if (notificationPermission.value === 'granted') prepareNotifications()
+}
+
+async function sendSystemNotification(title, body) {
+  if (getNotificationPermission() !== 'granted') return
+  const options = { body, tag: 'cyinc-focus-phase' }
+  try {
+    const registration = await prepareNotifications()
+    if (registration) {
+      await registration.showNotification(title, options)
+      return
+    }
+  } catch {}
+  try {
+    const notification = new Notification(title, options)
+    notification.onclick = () => {
+      window.focus()
+      notification.close()
+    }
+  } catch {}
+}
+
+function onFocusRoomReturn() {
+  if (document.hidden) return
+  refreshNotificationPermission()
+  tick()
+}
+
+function readLocalHistory() {
+  try {
+    const history = JSON.parse(localStorage.getItem('cyinc-focus-history') || '[]')
+    if (Array.isArray(history)) return history
+  } catch {}
+  return []
 }
 
 function calculateLocalStats() {
-  const history = JSON.parse(localStorage.getItem('cyinc-focus-history') || '[]')
+  const history = readLocalHistory()
   historyRows.value = history
   const today = localDateKey()
   const weekStart = localDateKey(new Date(Date.now() - 6 * 86400000))
@@ -875,11 +1104,12 @@ function handleKeydown(event) {
     settingsOpen.value = false
     chatWindowOpen.value = false
     rhythmWindowOpen.value = false
+    musicWindowOpen.value = false
     return
   }
   if (settingsOpen.value) return
-  if (taskFocused.value) return
-  if (event.code !== 'Space') return
+  if (taskFocused.value || event.defaultPrevented || event.repeat || event.code !== 'Space') return
+  if (event.target.closest?.('input, textarea, select, button, a, [contenteditable], [tabindex]')) return
   event.preventDefault()
   toggleTimer()
 }
@@ -902,31 +1132,40 @@ watch(isRunning, (running) => {
   }
 })
 
-onMounted(async () => {
+onMounted(() => {
   readStoredState()
   remainingSeconds.value = totalSeconds.value
+  syncMusicPlaylist()
+  void loadLocalMusic()
+  refreshNotificationPermission()
   document.addEventListener('fullscreenchange', onFullscreenChange)
+  document.addEventListener('visibilitychange', onFocusRoomReturn)
+  window.addEventListener('focus', onFocusRoomReturn)
   window.addEventListener('keydown', handleKeydown)
   window.addEventListener('pointermove', wakeImmersive, { passive: true })
   window.addEventListener('pointerdown', wakeImmersive, { passive: true })
   window.addEventListener('wheel', wakeImmersive, { passive: true })
   window.addEventListener('touchstart', wakeImmersive, { passive: true })
-  tickTimer = window.setInterval(() => {
-    if (!isRunning.value) return
-    syncRemainingFromEnd()
-    if (remainingSeconds.value <= 0) void finishPhase()
-  }, 250)
+  tickTimer = window.setInterval(tick, 250)
   void refreshOnlinePresence()
   onlinePollTimer = window.setInterval(refreshOnlinePresence, 30000)
-  await loadStats()
-  if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-    void Notification.requestPermission()
-  }
+  void loadStats()
 })
 
 onBeforeUnmount(() => {
+  disposed = true
+  if (localTracks.value.length) {
+    if (localTracks.value.some(track => track.url === musicStore.currentSong?.src)) {
+      pausePlayback()
+      musicStore.resetPlayback()
+    }
+    musicStore.setPlaylist(builtInTracks)
+    localTracks.value.forEach(track => URL.revokeObjectURL(track.url))
+  }
+  if (audioContext) void audioContext.close().catch(() => {})
   document.body.classList.remove('focus-modal-open')
   window.clearInterval(tickTimer)
+  window.clearTimeout(phaseNoticeTimer)
   if (onlinePollTimer) window.clearInterval(onlinePollTimer)
   if (immersiveIdleTimer) window.clearTimeout(immersiveIdleTimer)
   window.removeEventListener('keydown', handleKeydown)
@@ -934,6 +1173,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', wakeImmersive)
   window.removeEventListener('wheel', wakeImmersive)
   window.removeEventListener('touchstart', wakeImmersive)
+  window.removeEventListener('focus', onFocusRoomReturn)
+  document.removeEventListener('visibilitychange', onFocusRoomReturn)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
 })
 
@@ -1244,6 +1485,23 @@ usePageMeta({
   justify-items: center;
   gap: clamp(1.1rem, 3vh, 1.7rem);
 }
+.focus-phase-status {
+  position: fixed;
+  z-index: 21;
+  inset: 5rem 1rem auto;
+  text-align: center;
+  pointer-events: none;
+}
+.focus-phase-status span {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--focus-border);
+  border-radius: 12px;
+  background: #151a22;
+  color: #fff;
+  font-size: 0.84rem;
+}
 .focus-rhythm-window {
   top: clamp(7rem, 16vh, 9.5rem);
   right: clamp(1rem, 5vw, 4rem);
@@ -1419,12 +1677,58 @@ usePageMeta({
   font-size: 0.68rem;
   color: rgba(255, 255, 255, 0.62);
 }
+.focus-music-panel__import {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0 0.9rem 0.5rem;
+}
+.focus-music-panel__import p {
+  margin: 0;
+  min-width: 0;
+  color: #ddd;
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+.focus-secondary-button {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+  font: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+.focus-secondary-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+.focus-secondary-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.focus-secondary-button:focus-visible,
+.focus-music-panel__track:focus-visible {
+  outline: 2px solid var(--focus-accent, #ffd166);
+  outline-offset: 2px;
+}
 .focus-music-panel__list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 0.4rem 0.55rem 0.7rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.focus-music-panel__local-track {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.2rem;
+}
+.focus-music-panel__local-track .focus-music-panel__track {
+  min-width: 0;
+  min-height: 2.75rem;
 }
 .focus-music-panel__album {
   margin: 0.55rem 0.35rem 0.3rem;
@@ -1468,6 +1772,15 @@ usePageMeta({
   font-style: normal;
   font-size: 0.6rem;
   flex: 0 0 auto;
+}
+@media (max-height: 560px) {
+  .focus-music-panel {
+    height: auto;
+  }
+  .focus-music-panel__list {
+    flex: none;
+    overflow: visible;
+  }
 }
 .focus-modes {
   display: flex;
@@ -1744,6 +2057,12 @@ usePageMeta({
   height: 1rem;
   accent-color: var(--focus-accent);
 }
+.focus-notification-setting {
+  margin: 0.7rem 0;
+}
+.focus-notification-setting .focus-hint {
+  margin: 0.35rem 0 0;
+}
 .focus-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1974,6 +2293,9 @@ usePageMeta({
   }
 }
 @media (max-width: 760px) {
+  .focus-phase-status {
+    top: 8rem;
+  }
   .focus-topbar {
     align-items: flex-start;
     flex-direction: column;

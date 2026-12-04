@@ -25,13 +25,15 @@ let saveTimer = null
 export const useMusicStore = defineStore('music', () => {
   const savedState = sessionStorage.getItem('musicState')
   const parsedState = savedState ? JSON.parse(savedState) : null
+  const savedSong = parsedState?.currentSong
+  const canRestoreSong = savedSong && !savedSong.src?.startsWith('blob:')
 
-  const currentSong = ref(parsedState?.currentSong ?? null)
-  const isPlaying = ref(parsedState?.isPlaying ?? false)
+  const currentSong = ref(canRestoreSong ? savedSong : null)
+  const isPlaying = ref(canRestoreSong ? (parsedState.isPlaying ?? false) : false)
   const volume = ref(
     parsedState?.volume != null ? clampVolume(parsedState.volume) : readStoredVolume()
   )
-  const currentTime = ref(parsedState?.currentTime ?? 0)
+  const currentTime = ref(canRestoreSong ? (parsedState.currentTime ?? 0) : 0)
   const duration = ref(0)
   const playlist = ref([])
   const currentIndex = ref(-1)
@@ -39,11 +41,13 @@ export const useMusicStore = defineStore('music', () => {
   function saveState() {
     clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
+      const song = currentSong.value
+      const canRestoreSong = song && !song.src?.startsWith('blob:')
       sessionStorage.setItem('musicState', JSON.stringify({
-        currentSong: currentSong.value,
-        isPlaying: isPlaying.value,
+        currentSong: canRestoreSong ? song : null,
+        isPlaying: canRestoreSong ? isPlaying.value : false,
         volume: volume.value,
-        currentTime: currentTime.value
+        currentTime: canRestoreSong ? currentTime.value : 0
       }))
     }, 5000)
   }
@@ -67,10 +71,7 @@ export const useMusicStore = defineStore('music', () => {
 
   function setPlaylist(tracks) {
     playlist.value = tracks.map(t => ({ title: t.name, src: t.url }))
-    if (currentSong.value) {
-      const idx = playlist.value.findIndex(t => t.src === currentSong.value.src)
-      currentIndex.value = idx
-    }
+    currentIndex.value = playlist.value.findIndex(t => t.src === currentSong.value?.src)
   }
 
   function playAtIndex(index) {
