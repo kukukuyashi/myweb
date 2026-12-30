@@ -78,6 +78,8 @@ echo "==> wait for API health"
 for i in $(seq 1 30); do
   if curl -sf http://127.0.0.1:8000/api/health >/dev/null; then
     echo "API healthy"
+    echo "==> refresh published blog previews, sitemap and RSS"
+    $DC -f "$COMPOSE_FILE" exec -T api python -m app.services.blog_index
     # 清理回滚快照
     docker rmi "$ROLLBACK_IMG" 2>/dev/null || true
     $DC -f "$COMPOSE_FILE" ps

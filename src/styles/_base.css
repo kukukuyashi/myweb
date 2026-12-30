@@ -50,46 +50,16 @@ html.cheat-mode body::before {
   padding: 0;
 }
 
-/* 自定义鼠标样式 - 普通的鼠标指针V1.2（use-native-cursor 时全部还原系统指针） */
-html:not(.use-native-cursor) {
-  cursor: url('/myweb/cursors/normal.gif') 12 12, auto;
-}
-
-/* 页面加载/等待时的动态光标 */
-html.cursor-busy:not(.use-native-cursor) {
-  cursor: url('/myweb/cursors/busy.gif') 48 48, wait;
-}
-
-html:not(.use-native-cursor) :is(
-  a,
-  button,
-  [role="button"],
-  .router-link-active,
-  .router-link-exact-active,
-  .topbar-nav a,
-  .filter-btn,
-  .search-btn,
-  .code-copy-link,
-  .tag-link,
-  .featured-read,
-  .post-card-read,
-  .archive-title,
-  .nav-prev,
-  .nav-next
-) {
-  cursor: url('/myweb/cursors/pointer.gif') 12 12, pointer;
-}
-
-html:not(.use-native-cursor) :is(input, textarea, select, [contenteditable="true"]) {
-  cursor: url('/myweb/cursors/text.gif') 12 38, text;
-}
+/* 光标资源按需加载，加载完成前使用系统指针。 */
+html.cursor-busy:not(.use-native-cursor) { cursor: wait; }
+button, [role="button"], summary { cursor: pointer; }
 
 .not-allowed,
 [disabled] {
   cursor: not-allowed;
 }
 
-/* JS 叠加层播放 GIF 动画（Chrome 不支持 CSS cursor 里的 GIF 动画） */
+/* 仅在精灵图已加载并成功绘制时隐藏系统指针 */
 html.has-animated-cursor:not(.use-native-cursor),
 html.has-animated-cursor:not(.use-native-cursor) * {
   cursor: none !important;

@@ -13,6 +13,7 @@ import { imgUrl } from '../data/profile'
 
 const props = defineProps({
   image: { type: String, required: true },
+  eager: Boolean,
   position: { type: String, default: 'center right' },
   rEnd: { type: Number, default: 118 },
   maxStamps: { type: Number, default: 130 },
@@ -29,7 +30,8 @@ const props = defineProps({
 
 const rootRef = ref(null)
 const canvasRef = ref(null)
-const bgReady = ref(false)
+const bgReady = ref(props.eager)
+let io
 
 const bgStyle = computed(() => ({
   // 加引号，避免路径含空格/括号时 CSS url() 解析失败
@@ -44,8 +46,8 @@ onMounted(() => {
   const canvas = canvasRef.value
   if (!root || !canvas) return
 
-  if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver(
+  if (!props.eager && 'IntersectionObserver' in window) {
+    io = new IntersectionObserver(
       (entries) => {
         if (!entries[0]?.isIntersecting) return
         bgReady.value = true
@@ -67,6 +69,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  io?.disconnect()
   cleanup?.()
 })
 

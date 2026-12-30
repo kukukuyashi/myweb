@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import os
 import re
 import shutil
 from pathlib import Path
@@ -19,14 +20,9 @@ from app.services.notes_markdown import (
     parse_tags,
     today_iso,
 )
-from app.services.notes_paths import content_dir, site_web_root
+from app.services.notes_paths import content_dir
 from app.services.posts_catalog import load_posts, save_posts, upsert_post
 from app.core.config import get_settings
-
-_PRERENDER_MAIN = re.compile(
-    r'(<main class="prerender-fallback"[^>]*>)\s*.*?\s*(<p class="prerender-note">)',
-    re.S,
-)
 
 
 def resolve_post_meta(
@@ -120,32 +116,6 @@ def get_note_publish_status(rel_path: str, posts: list[dict[str, Any]]) -> dict[
     }
 
 
-def update_prerender_article(post: dict[str, Any], article_html: str) -> Path | None:
-    """Refresh SEO fallback so /content/{id} shows the latest body before SPA hydrates."""
-    post_id = post.get("id")
-    if post_id is None:
-        return None
-    prerender = site_web_root() / "content" / str(post_id) / "index.html"
-    if not prerender.is_file():
-        return None
-    meta = f"{post.get('date') or ''} · {post.get('category') or ''}".strip(" ·")
-    inner = (
-        f"<h1>{html.escape(str(post.get('title') or ''))}</h1>\n"
-        f'<p class="prerender-meta">{html.escape(meta)}</p>\n'
-        f'<div class="prerender-article">{article_html}</div>'
-    )
-    text = prerender.read_text(encoding="utf-8")
-
-    def _repl(match: re.Match[str]) -> str:
-        return f"{match.group(1)}\n{inner}\n      {match.group(2)}"
-
-    new_text, n = _PRERENDER_MAIN.subn(_repl, text, count=1)
-    if not n:
-        return None
-    prerender.write_text(new_text, encoding="utf-8")
-    return prerender
-
-
 def _localize_note_images(*, body_html: str, md_path: Path, html_file: str) -> str:
     """Copy note-relative images into uploads/notes/<slug>/ and rewrite <img src>.
 
@@ -212,11 +182,12 @@ def publish_markdown_file(rel_path: str, posts: list[dict[str, Any]] | None = No
 
     next_posts = upsert_post(posts, post)
     save_posts(next_posts)
-    prerender_path = update_prerender_article(post, article_html)
+    web = os.getenv("BLOG_INDEX_ROOT")
+    prerender_path = Path(web) / "content" / str(post["id"]) / "index.html" if web else None
     return {
         "post": post,
         "htmlPath": str(html_path),
-        "prerenderPath": str(prerender_path) if prerender_path else None,
+        "prerenderPath": str(prerender_path) if prerender_path and prerender_path.is_file() else None,
         "updated": existed,
         "posts": next_posts,
     }

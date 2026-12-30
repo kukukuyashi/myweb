@@ -66,12 +66,13 @@ export function useRevealOnScroll(rootRef, selector = '[data-reveal]') {
 }
 
 /** 鼠标位置驱动背景光晕（App 级） */
-export function useGridSpotlight() {
+export function useGridSpotlight(enabled = () => true) {
   let raf = 0
   let x = 0
   let y = 0
 
   function onMove(e) {
+    if (!enabled()) return
     x = e.clientX
     y = e.clientY
     if (raf) return

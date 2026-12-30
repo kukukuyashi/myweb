@@ -19,7 +19,7 @@
     min-height: 160px;
   }
 
-  .content-layout { grid-template-columns: 1fr; }
+  .content-layout { grid-template-columns: minmax(0, 1fr); }
   .toc-sidebar { display: none; }
 
   .article-content {

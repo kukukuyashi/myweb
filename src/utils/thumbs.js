@@ -28,7 +28,7 @@ function isSiteAsset(s) {
   return s.startsWith('img/') || s.startsWith('/img/')
 }
 
-function toThumbRel(rel) {
+export function toThumbRel(rel) {
   const clean = String(rel || '').replace(/^\//, '').replace(/\\/g, '/')
   if (!clean) return ''
   const dot = clean.lastIndexOf('.')

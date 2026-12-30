@@ -8,7 +8,7 @@
   --orange-light: #fff0e6;
   --steel: #457b9d;
   --border: #c8c2ba;
-  --topbar-height: 52px;
+  --topbar-height: 62px;
   --topbar-bg: #1a1a1a;
   --platform-topbar-bg: #1a1a2e;
   --platform-topbar-text: #ffffff;
@@ -22,6 +22,10 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
   --season-glow: rgba(232, 93, 4, 0.06);
+}
+
+@media (max-width: 900px) {
+  :root { --topbar-height: 52px; }
 }
 
 @media (max-width: 1440px) {

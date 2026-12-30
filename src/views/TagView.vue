@@ -55,7 +55,7 @@ import { usePageMeta, pageUrl } from '../composables/usePageMeta'
 import { getPostsByTag, getTags, tagUrl } from '../data/posts'
 
 const route = useRoute()
-const tagName = computed(() => decodeURIComponent(route.params.tag || ''))
+const tagName = computed(() => String(route.params.tag || ''))
 const posts = computed(() => getPostsByTag(tagName.value))
 
 const relatedTags = computed(() => {
@@ -67,7 +67,7 @@ const relatedTags = computed(() => {
 usePageMeta(() => ({
   title: `#${tagName.value}`,
   description: `标签 #${tagName.value} 下的 ${posts.value.length} 篇文章。`,
-  url: pageUrl(`tags/${encodeURIComponent(tagName.value)}`),
+  url: pageUrl(`tags/${encodeURIComponent(tagName.value)}/`),
 }))
 </script>
 

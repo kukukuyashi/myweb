@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted, watch, isRef } from 'vue'
+import { onMounted, onBeforeUnmount, watchEffect, toValue } from 'vue'
 import { useRoute } from 'vue-router'
 
 // 站点元信息以 src/data/posts.js 为单一来源（SPA 与 prerender 同步）
@@ -62,13 +62,15 @@ export function pageUrl(path = '') {
 
 export function absoluteAssetUrl(relativePath) {
   const asset = String(relativePath || 'img/xiaoqing.png').replace(/^\//, '')
+  if (/^https?:\/\//i.test(asset)) return asset
+  if (relativePath?.startsWith('/')) return new URL(relativePath, SITE_URL).href
   return pageUrl(asset)
 }
 
 /** 文章页 BlogPosting 结构化数据 */
 export function buildArticleJsonLd(post, options = {}) {
   if (!post) return null
-  const url = options.url || pageUrl(`content/${post.id}`)
+  const url = options.url || pageUrl(`content/${post.id}/`)
   const image = options.image || absoluteAssetUrl(options.cover || post.cover)
   return {
     '@context': 'https://schema.org',
@@ -98,17 +100,19 @@ export function buildArticleJsonLd(post, options = {}) {
   }
 }
 
+// 过渡期间两个页面可能短暂共存，旧页面不能清除新页面的元信息。
+let owner
 export function usePageMeta(getMeta) {
   const route = useRoute()
-  let restoreTitle = document.title
 
   function defaultUrl() {
     const path = route.path === '/' ? '' : route.path.replace(/^\//, '')
-    return pageUrl(path)
+    return pageUrl(path === 'archive' ? 'archive/' : path)
   }
 
   function apply() {
-    const meta = typeof getMeta === 'function' ? getMeta() : getMeta
+    if (owner !== apply) return
+    const meta = toValue(getMeta) || {}
     const title = meta.title
       ? `${meta.title} · ${SITE_NAME}`
       : SITE_NAME
@@ -131,14 +135,15 @@ export function usePageMeta(getMeta) {
     setJsonLd(meta.jsonLd)
   }
 
-  onMounted(apply)
-  if (isRef(getMeta)) {
-    watch(getMeta, apply, { deep: true })
-  }
-  watch(() => route.fullPath, apply)
+  onMounted(() => {
+    owner = apply
+    watchEffect(apply)
+  })
 
-  onUnmounted(() => {
-    document.title = restoreTitle
+  onBeforeUnmount(() => {
+    if (owner !== apply) return
+    owner = null
+    document.title = SITE_NAME
     removeMeta('name', 'description')
     ;['og:title', 'og:description', 'og:url', 'og:type', 'og:image'].forEach(k => removeMeta('property', k))
     ;['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'].forEach(k => removeMeta('name', k))

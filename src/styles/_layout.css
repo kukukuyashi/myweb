@@ -134,7 +134,8 @@
 }
 
 @media (max-width: 800px) {
-  .layout { grid-template-columns: 1fr; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .main-col { min-width: 0; }
   .container { padding: 0 1rem; }
   .blog-aside { display: none; }
 }

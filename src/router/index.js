@@ -237,7 +237,13 @@ const routes = [
 
 const router = createRouter({
   history: createWebHistory('/myweb/'),
-  routes
+  routes,
+  scrollBehavior(to, from, saved) {
+    if (to.path === from.path || to.hash) return
+    if (to.name === 'Home' || to.name === 'Content' || from.name === 'Home') {
+      return saved || { top: 0 }
+    }
+  },
 })
 
 export default router

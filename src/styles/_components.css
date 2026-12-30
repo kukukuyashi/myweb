@@ -1012,6 +1012,12 @@
   border-bottom: 1px solid var(--border);
 }
 
+.article-body :is(h4, h5, h6) {
+  margin: 1.25rem 0 .5rem;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
 .article-body h3 {
   font-size: 1.05rem;
   font-weight: 600;
@@ -1189,6 +1195,14 @@
 
 .content-layout--toc-collapsed {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* 目录异步生成时也要占住第二列，避免正文短暂落入 200px 的侧栏。 */
+@media (min-width: 769px) {
+  .content-layout:not(.content-layout--toc-collapsed) > .article-wrap {
+    grid-column: 2;
+    grid-row: 1;
+  }
 }
 
 .article-wrap {

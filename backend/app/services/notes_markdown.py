@@ -164,15 +164,11 @@ def markdown_to_html(md: str) -> str:
             out.append("</tbody></table>")
             in_table = False
 
-        if line.startswith("# "):
+        heading = re.match(r"^(#{1,6})\s+(.+)$", line)
+        if heading:
             close_lists()
-            out.append(f"<h1>{_inline(line[2:].strip())}</h1>")
-        elif line.startswith("## "):
-            close_lists()
-            out.append(f"<h2>{_inline(line[3:].strip())}</h2>")
-        elif line.startswith("### "):
-            close_lists()
-            out.append(f"<h3>{_inline(line[4:].strip())}</h3>")
+            level = len(heading.group(1))
+            out.append(f"<h{level}>{_inline(heading.group(2).strip())}</h{level}>")
         elif line.startswith("> "):
             close_lists()
             out.append(f"<blockquote>{_inline(line[2:].strip())}</blockquote>")

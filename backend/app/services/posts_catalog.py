@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,13 @@ def save_posts(posts: list[dict[str, Any]]) -> Path:
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    # 发布、撤稿、补录均从最新目录同步，生成异常不影响已保存的笔记。
+    try:
+        from app.services.blog_index import refresh_index
+
+        refresh_index()
+    except Exception:
+        logging.getLogger(__name__).exception("Failed to update public blog index")
     return path
 
 

@@ -16,7 +16,7 @@
           >
             <div class="toc">
               <div class="toc-header">
-                <h3>Contents</h3>
+                <h3>目录</h3>
                 <button
                   type="button"
                   class="toc-toggle-btn"
@@ -54,7 +54,7 @@
 
           <div class="article-wrap">
             <div v-if="tocItems.length" class="toc-mobile">
-              <button type="button" class="toc-mobile-toggle" @click="tocOpen = !tocOpen">
+              <button type="button" class="toc-mobile-toggle" :aria-expanded="tocOpen" @click="tocOpen = !tocOpen">
                 目录
                 <span class="toc-mobile-icon">{{ tocOpen ? '▲' : '▼' }}</span>
               </button>
@@ -63,7 +63,7 @@
                   <a
                     :href="`#${item.id}`"
                     :class="{ active: activeSection === item.id }"
-                    @click.prevent="scrollToSection(item.id); tocOpen = false"
+                    @click.prevent="tocOpen = false; nextTick(() => scrollToSection(item.id))"
                   >
                     {{ item.text }}
                   </a>
@@ -82,7 +82,7 @@
                 />
               </template>
               <template v-else>
-              <TypewriterTitle :text="articleTitle" :active="!loading && !error" />
+              <h1 class="article-title">{{ articleTitle }}</h1>
               <div class="article-meta-row">
                 <div class="article-meta">
                   <span>{{ currentDate }}</span>
@@ -169,11 +169,10 @@
 <script setup>
 import NavBar from '../components/NavBar.vue'
 import SiteFooter from '../components/SiteFooter.vue'
-import TypewriterTitle from '../components/TypewriterTitle.vue'
 import SystemHaltPanel from '../components/SystemHaltPanel.vue'
-import { ref, computed, watch, onMounted, nextTick, onUnmounted } from 'vue'
+import { ref, computed, onMounted, nextTick, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
-import DOMPurify from 'dompurify'
+import { articleBody } from '../utils/articleBody'
 import {
   getPostById,
   getAdjacentPosts,
@@ -205,6 +204,7 @@ const adjacent = ref({ newer: null, older: null })
 const relatedPosts = ref([])
 const readProgress = ref(0)
 const copyDone = ref(false)
+let request = null
 let scrollHandler = null
 let glossaryTeardown = null
 const TOC_SPY_OFFSET = 100
@@ -227,7 +227,7 @@ const haltMessage = computed(() =>
 const pageMeta = computed(() => {
   const post = currentPost.value
   if (!post) return { title: '文章未找到' }
-  const url = pageUrl(`content/${post.id}`)
+  const url = pageUrl(`content/${post.id}/`)
   const cover = getPostCover(post)
   const image = absoluteAssetUrl(cover)
   return {
@@ -244,7 +244,7 @@ usePageMeta(pageMeta)
 async function copyArticleLink() {
   const post = currentPost.value
   if (!post) return
-  const url = pageUrl(`content/${post.id}`)
+  const url = pageUrl(`content/${post.id}/`)
   try {
     await navigator.clipboard.writeText(url)
     copyDone.value = true
@@ -281,13 +281,13 @@ async function loadArticleContent() {
   adjacent.value = getAdjacentPosts(post.id)
   relatedPosts.value = getRelatedPosts(post.id)
 
+  request = new AbortController()
+  const { signal } = request
+  const timer = setTimeout(() => request?.abort(), 15000)
   try {
     const base = import.meta.env.BASE_URL || '/'
     const url = `${base}Content/${encodeURIComponent(post.file)}`
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 15000)
-    const response = await fetch(url, { signal: controller.signal, cache: 'no-cache' })
-    clearTimeout(timer)
+    const response = await fetch(url, { signal, cache: 'no-cache' })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     let content = await response.text()
     if (
@@ -301,41 +301,48 @@ async function loadArticleContent() {
     content = content.replace(/href="\.\//g, `href="${base}`)
     content = content.replace(/src="\.\.\//g, `src="${base}`)
     content = content.replace(/src="\.\//g, `src="${base}`)
-    articleContent.value = DOMPurify.sanitize(content)
-    readingMinutes.value = estimateReadingMinutes(content)
+    if (!request) return
+    articleContent.value = articleBody(content, post)
+    readingMinutes.value = estimateReadingMinutes(articleContent.value)
+  } catch {
+    if (!request) return
+    error.value = signal.aborted
+      ? '加载失败，网络超时，请刷新重试。'
+      : '加载失败，暂时无法读取这篇笔记，请稍后重试。'
+    return
+  } finally {
+    clearTimeout(timer)
     loading.value = false
-    await nextTick()
-    await highlightArticle(articleBodyRef.value)
-    try {
-      const terms = await loadGlossaryTerms()
-      if (glossaryTeardown) { glossaryTeardown(); glossaryTeardown = null }
-      annotateGlossary(articleBodyRef.value, terms)
-      glossaryTeardown = setupGlossaryTooltip(articleBodyRef.value)
-    } catch (e) { /* 术语库失败不影响正文 */ }
-    generateTOC()
-    setupScrollProgress()
-    updateActiveFromScroll()
-    if (route.hash) {
-      const id = decodeURIComponent(route.hash.slice(1))
-      scrollToSection(id)
-    }
-    await nextTick()
-  } catch (e) {
-    console.error('加载文章失败:', e)
-    loading.value = false
-    const msg = String(e.message || '')
-    if (msg.includes('404') || msg.includes('abort')) {
-      error.value = '文章正文未找到：请重新上传 docs/Content/ 到 ECS 的 /var/www/cyinc/myweb/Content/'
-    } else {
-      error.value = `加载失败：${msg || '网络错误'}`
-    }
   }
+
+  await nextTick()
+  const body = articleBodyRef.value
+  if (!body || !request) return
+  generateTOC()
+  setupScrollProgress()
+  if (route.hash) {
+    try { scrollToSection(decodeURIComponent(route.hash.slice(1))) } catch { /* 忽略无效锚点 */ }
+  }
+
+  // 可选增强不阻塞正文、目录和阅读进度。
+  try {
+    await highlightArticle(body)
+  } catch { /* 保留原始代码块 */ }
+  if (!request) return
+  try {
+    const terms = await loadGlossaryTerms()
+    if (!request) return
+    annotateGlossary(body, terms)
+    glossaryTeardown = setupGlossaryTooltip(body)
+  } catch { /* 术语库不可用时仍能阅读 */ }
 }
+
+let tocHeadings = []
 
 function generateTOC() {
   if (!articleBodyRef.value) return
-  const headings = articleBodyRef.value.querySelectorAll('h2, h3, h4')
-  tocItems.value = Array.from(headings).map((heading, index) => {
+  tocHeadings = Array.from(articleBodyRef.value.querySelectorAll('h2, h3, h4, h5, h6'))
+  tocItems.value = tocHeadings.map((heading, index) => {
     if (!heading.id) heading.id = `section-${index}`
     return {
       id: heading.id,
@@ -350,7 +357,8 @@ function prefersReducedMotion() {
 }
 
 function scrollToSection(id) {
-  const element = document.getElementById(id)
+  if (!id) return
+  const element = articleBodyRef.value?.querySelector('#' + CSS.escape(id))
   if (element) {
     const offset = element.getBoundingClientRect().top + window.pageYOffset - 80
     window.scrollTo({ top: offset, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
@@ -363,11 +371,9 @@ function scrollToSection(id) {
 function updateActiveFromScroll() {
   if (!tocItems.value.length) return
   let current = tocItems.value[0].id
-  for (const item of tocItems.value) {
-    const el = document.getElementById(item.id)
-    if (!el) continue
+  for (const el of tocHeadings) {
     if (el.getBoundingClientRect().top <= TOC_SPY_OFFSET) {
-      current = item.id
+      current = el.id
     } else {
       break
     }
@@ -388,7 +394,7 @@ function scrollTocActiveIntoView() {
     const listRect = list.getBoundingClientRect()
     const linkRect = link.getBoundingClientRect()
     if (linkRect.top < listRect.top || linkRect.bottom > listRect.bottom) {
-      link.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+      list.scrollTop += linkRect.top - listRect.top - list.clientHeight / 2
     }
   })
 }
@@ -422,17 +428,25 @@ function teardownScrollProgress() {
 }
 
 onMounted(() => loadArticleContent())
-watch(postId, () => {
-  tocCollapsed.value = false
-  loadArticleContent()
-})
+// App 以文章路由为 key，切换文章时销毁旧请求，避免后台任务写入新页面。
 onUnmounted(() => {
+  request?.abort()
+  request = null
   teardownScrollProgress()
   if (glossaryTeardown) { glossaryTeardown(); glossaryTeardown = null }
 })
 </script>
 
 <style scoped>
+.content-page {
+  --steel: #345f78;
+  --orange: #aa4200;
+}
+[data-theme="dark"] .content-page {
+  --steel: #95cbe4;
+  --orange: #ff9954;
+}
+
 .read-progress {
   position: fixed;
   top: var(--topbar-height);
@@ -448,6 +462,12 @@ onUnmounted(() => {
   font-family: var(--mono);
   font-size: 0.75em;
   color: var(--steel);
+}
+
+.article-meta-row .article-meta {
+  padding: 0;
+  margin: 0;
+  border: none;
 }
 
 .article-meta-row {
@@ -644,7 +664,17 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
+.article-content {
+  overflow-wrap: anywhere;
+}
+
+.article-body :deep(:is(ol,ul)) {
+  padding-inline-start: 1.4em;
+}
+
 .article-body :deep(table) {
+  display: block;
+  overflow-x: auto;
   width: 100%;
   border-collapse: collapse;
   margin: 1.5rem 0;
@@ -666,6 +696,15 @@ onUnmounted(() => {
   text-transform: uppercase;
 }
 
+.article-body :deep(.sample-output) {
+  display: block;
+  white-space: pre-wrap;
+  background: var(--topbar-bg);
+  padding: 1rem;
+  color: #f5f2ee;
+  font-family: var(--mono);
+}
+
 .article-body :deep(img) {
   max-width: 100%;
   height: auto;
@@ -674,7 +713,8 @@ onUnmounted(() => {
 }
 
 .article-body :deep(a) {
-  color: var(--orange);
+  color: var(--steel);
+  text-underline-offset: .16em;
 }
 
 .article-body :deep(.article-intro) {
@@ -701,12 +741,6 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.25rem;
-  }
-
-  .article-body :deep(table) {
-    display: block;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
   }
 }
 

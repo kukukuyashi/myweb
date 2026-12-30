@@ -1,11 +1,11 @@
 <template>
   <div v-if="showBlogBackdrop" class="blog-backdrop" :style="blogBackdropStyle" aria-hidden="true"></div>
-  <PageRails v-if="!isAdminRoute && !isPlatformRoute" />
+  <PageRails v-if="showBlogBackdrop" />
   <PlatformRails v-if="!isAdminRoute && isPlatformRoute" />
   <div class="route-stage" :class="{ 'route-stage--admin': isAdminRoute }">
     <router-view v-slot="{ Component, route }">
       <transition :name="transitionName">
-        <component :is="Component" :key="route.fullPath" />
+        <component :is="Component" :key="route.name === 'Home' ? route.path : route.fullPath" />
       </transition>
     </router-view>
   </div>
@@ -24,6 +24,7 @@
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import router from './router'
+import { useMusicStore } from './store'
 import { useGridSpotlight } from './composables/useRevealOnScroll'
 import { useRouteTransition } from './composables/useRouteTransition'
 import { useKonamiCheat } from './composables/useKonamiCheat'
@@ -39,23 +40,24 @@ const PlatformRails = defineAsyncComponent(() => import('./components/PlatformRa
 const MusicPlayer = defineAsyncComponent(() => import('./components/MusicPlayer.vue'))
 
 const route = useRoute()
+const musicStore = useMusicStore()
 const isAdminRoute = computed(() => route.name === 'NotesAdmin')
 const isPlatformRoute = computed(() => route.path.startsWith('/app'))
 const isAuthRoute = computed(() => route.name === 'Login' || route.name === 'Register')
 
 /* 博客区移动端毛玻璃背景（与主站同款爱莉图，仅 CSS 在 ≤768px 显示） */
 const blogBackdropUrl = imgUrl(PLATFORM_POST_INK_IMAGE)
-const showBlogBackdrop = computed(() => !isAdminRoute.value && !isPlatformRoute.value)
+const showBlogBackdrop = computed(() => route.name && !isAdminRoute.value && !isPlatformRoute.value && route.name !== 'Home')
 const blogBackdropStyle = computed(() => (blogBackdropUrl ? { backgroundImage: `url("${blogBackdropUrl}")` } : {}))
 
 /** 主站除音乐室外不挂底栏播放器，避免挡住侧边栏主题切换 */
 const showMusicPlayer = computed(() => {
-  if (isAdminRoute.value || isAuthRoute.value) return false
+  if (!musicStore.currentSong || isAdminRoute.value || isAuthRoute.value) return false
   if (isPlatformRoute.value && route.name !== 'PlatformMusic') return false
   return true
 })
 
-useGridSpotlight()
+useGridSpotlight(() => route.name !== 'Home')
 useKonamiCheat()
 useClickRipple()
 useAnimatedCursor()

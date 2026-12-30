@@ -46,14 +46,6 @@ function resolveAssetHotspot(info, manifest) {
   return hotspotForAnchor(info.anchor, size, hx, hy, contentHeight)
 }
 
-function prefersReducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-function hasFinePointer() {
-  return window.matchMedia('(pointer: fine)').matches
-}
-
 function resolveCursorType(target) {
   if (document.documentElement.classList.contains('cursor-busy')) {
     return 'busy'
@@ -73,227 +65,154 @@ function resolveCursorType(target) {
   return 'normal'
 }
 
-/**
- * Canvas + PNG 精灵图逐帧播放光标动画。
- * GIF 不能直接 drawImage 动画；img+transform 会拖影；精灵图可两者兼得。
- */
+/** 首次移动才下载当前指针的精灵图，静止、离开页面时不再请求动画帧。 */
 export function useAnimatedCursor() {
-  let canvas = null
-  let ctx = null
-  let size = 96
-  let hotspotX = 12
-  let hotspotY = 12
-  let frameMs = 33
-  /** @type {Record<string, { sheet: HTMLImageElement, frames: number }>} */
-  const assets = {}
-  let visible = true
-  let currentType = 'normal'
-  let frameIndex = 0
-  let lastFrameTime = 0
-  let loopRaf = 0
-  let pendingX = 0
-  let pendingY = 0
-  let observer = null
+  const enabled = window.matchMedia(
+    '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)',
+  )
+  const root = document.documentElement
+  const base = import.meta.env.BASE_URL + 'cursors/'
+  const assets = new Map()
+  let manifest
+  let canvas, ctx, observer, unsubscribe
   let active = false
-  let offPrefChange = null
+  let type = ''
+  let x = 0,
+    y = 0,
+    frame = 0,
+    raf = 0,
+    lastFrame = 0,
+    lastMove = 0
 
-  function setPosition(x, y) {
-    if (!canvas) return
-    canvas.style.left = `${x - hotspotX}px`
-    canvas.style.top = `${y - hotspotY}px`
+  function stop() {
+    if (raf) cancelAnimationFrame(raf)
+    raf = 0
+    root.classList.remove('has-animated-cursor')
+    if (canvas) canvas.hidden = true
   }
 
-  function drawFrame() {
-    if (!ctx || !visible || currentType === 'disabled') return
-
-    const asset = assets[currentType] || assets.normal
-    if (!asset?.sheet.complete || asset.sheet.naturalWidth <= 0) return
-
-    ctx.clearRect(0, 0, size, size)
-    ctx.drawImage(
-      asset.sheet,
-      frameIndex * size,
-      0,
-      size,
-      size,
-      0,
-      0,
-      size,
-      size,
-    )
+  function hide() {
+    type = ''
+    stop()
   }
 
-  function loop(now) {
-    loopRaf = requestAnimationFrame(loop)
+  function position(asset) {
+    canvas.style.transform = 'translate3d(' + (x - asset.x) + 'px,' + (y - asset.y) + 'px,0)'
+  }
 
-    const asset = assets[currentType] || assets.normal
-    if (asset && now - lastFrameTime >= frameMs) {
-      frameIndex = (frameIndex + 1) % asset.frames
-      lastFrameTime = now
+  function paint(now) {
+    const asset = assets.get(type)
+    raf = 0
+    if (!asset?.sheet || !ctx) return
+    if (frame === 0 || now - lastFrame >= asset.ms) {
+      const { size, sheet } = asset
+      ctx.clearRect(0, 0, size, size)
+      ctx.drawImage(sheet, frame * size, 0, size, size, 0, 0, size, size)
+      lastFrame = now
+      frame = (frame + 1) % asset.frames
     }
-
-    drawFrame()
+    if (now - lastMove < 1000 && asset.frames > 1) raf = requestAnimationFrame(paint)
   }
 
-  function applyHotspot(type) {
-    const asset = assets[type] || assets.normal
-    if (!asset) return
-    hotspotX = asset.hotspotX
-    hotspotY = asset.hotspotY
-  }
-
-  function applyType(type) {
-    if (type === currentType) return
-    currentType = type
-    frameIndex = 0
-    lastFrameTime = performance.now()
-
-    if (!canvas) return
-
-    if (type === 'disabled') {
-      canvas.style.visibility = 'hidden'
-      ctx?.clearRect(0, 0, size, size)
-      return
+  function show(asset) {
+    if (!canvas) {
+      canvas = document.createElement('canvas')
+      canvas.className = 'animated-cursor'
+      canvas.width = canvas.height = asset.size
+      canvas.setAttribute('aria-hidden', 'true')
+      ctx = canvas.getContext('2d')
+      if (ctx) document.body.appendChild(canvas)
     }
-
-    applyHotspot(type)
-    canvas.style.visibility = visible ? 'visible' : 'hidden'
-    setPosition(pendingX, pendingY)
-    drawFrame()
+    if (!ctx) return
+    position(asset)
+    if (!raf) paint(performance.now())
+    canvas.hidden = false
+    root.classList.add('has-animated-cursor')
   }
 
-  function onMove(e) {
-    pendingX = e.clientX
-    pendingY = e.clientY
-    const target = document.elementFromPoint(pendingX, pendingY)
-    const type = resolveCursorType(target)
-    applyType(type)
-    if (type !== 'disabled') {
-      setPosition(pendingX, pendingY)
-    }
-  }
-
-  function onMouseOut(e) {
-    if (e.relatedTarget == null) {
-      visible = false
-      if (canvas) {
-        canvas.style.visibility = 'hidden'
-        ctx?.clearRect(0, 0, size, size)
-      }
-    }
-  }
-
-  function onMouseOver() {
-    visible = true
-    if (canvas && currentType !== 'disabled') {
-      canvas.style.visibility = 'visible'
-      drawFrame()
-    }
-  }
-
-  function loadImage(src) {
-    return new Promise((resolve, reject) => {
-      const img = new Image()
-      img.decoding = 'async'
-      img.onload = () => resolve(img)
-      img.onerror = reject
-      img.src = src
-    })
-  }
-
-  function teardown() {
-    if (!active) return
-    active = false
-    document.documentElement.classList.remove('has-animated-cursor')
-    document.removeEventListener('mousemove', onMove)
-    document.removeEventListener('mouseout', onMouseOut)
-    document.removeEventListener('mouseover', onMouseOver)
-    observer?.disconnect()
-    observer = null
-    if (loopRaf) cancelAnimationFrame(loopRaf)
-    loopRaf = 0
-    canvas?.remove()
-    canvas = null
-    ctx = null
-  }
-
-  async function init() {
-    if (active) return
-    if (prefersReducedMotion() || !hasFinePointer() || prefersNativeCursor()) return
-
-    const base = `${import.meta.env.BASE_URL || '/'}cursors/`
-
+  async function load(id) {
+    assets.set(id, null)
     try {
-      const res = await fetch(`${base}manifest.json`)
-      if (!res.ok) throw new Error('manifest missing')
-      const manifest = await res.json()
-      size = manifest.size || 96
-      frameMs = manifest.frameMs || 33
-
-      await Promise.all(
-        Object.entries(manifest.cursors).map(async ([id, info]) => {
-          const hs = resolveAssetHotspot(info, manifest)
-          assets[id] = {
-            sheet: await loadImage(`${base}${info.sheet}`),
-            frames: info.frames,
-            hotspotX: hs.x,
-            hotspotY: hs.y,
-          }
-        }),
-      )
-
-      applyHotspot('normal')
+      manifest ??= fetch(base + 'manifest.json').then((res) => res.json())
+      const config = await manifest
+      const info = config.cursors[id]
+      const sheet = new Image()
+      sheet.decoding = 'async'
+      sheet.src = base + info.sheet
+      await sheet.decode()
+      const asset = {
+        sheet,
+        size: config.size,
+        ms: config.frameMs,
+        frames: info.frames,
+        ...resolveAssetHotspot(info, config),
+      }
+      assets.set(id, asset)
+      if (id === type && active && !document.hidden) show(asset)
     } catch {
-      return
+      /* 加载失败时保留系统指针 */
     }
-
-    // 资源加载期间用户可能已切回系统指针
-    if (prefersNativeCursor()) return
-
-    canvas = document.createElement('canvas')
-    canvas.className = 'animated-cursor'
-    canvas.width = size
-    canvas.height = size
-    canvas.style.width = `${size}px`
-    canvas.style.height = `${size}px`
-    canvas.setAttribute('aria-hidden', 'true')
-    canvas.style.pointerEvents = 'none'
-    canvas.style.setProperty('pointer-events', 'none', 'important')
-    ctx = canvas.getContext('2d', { alpha: true })
-    document.body.appendChild(canvas)
-
-    active = true
-    document.documentElement.classList.add('has-animated-cursor')
-    currentType = 'normal'
-    lastFrameTime = performance.now()
-    loopRaf = requestAnimationFrame(loop)
-
-    document.addEventListener('mousemove', onMove, { passive: true })
-    document.addEventListener('mouseout', onMouseOut)
-    document.addEventListener('mouseover', onMouseOver)
-
-    observer = new MutationObserver(() => {
-      const target = document.elementFromPoint(pendingX, pendingY)
-      applyType(resolveCursorType(target))
-    })
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class'],
-    })
   }
 
-  function onPrefChange(native) {
-    if (native) teardown()
-    else void init()
+  function update(target) {
+    const next = resolveCursorType(target)
+    if (next === 'disabled') return hide()
+    if (next !== type) {
+      stop()
+      type = next
+      frame = 0
+    }
+    lastMove = performance.now()
+    const asset = assets.get(type)
+    if (asset && raf) position(asset)
+    else if (asset) show(asset)
+    else if (!assets.has(type)) void load(type)
+  }
+
+  function move(event) {
+    if (document.hidden || event.pointerType !== 'mouse') return
+    x = event.clientX
+    y = event.clientY
+    update(event.target)
+  }
+
+  function sync() {
+    active = enabled.matches && !prefersNativeCursor()
+    if (active) {
+      document.addEventListener('pointermove', move, { passive: true })
+    } else {
+      document.removeEventListener('pointermove', move)
+      hide()
+    }
   }
 
   onMounted(() => {
-    void init()
-    offPrefChange = onCursorPreferenceChange(onPrefChange)
+    sync()
+    let busy = root.classList.contains('cursor-busy')
+    observer = new MutationObserver(() => {
+      const next = root.classList.contains('cursor-busy')
+      if (busy === next) return
+      busy = next
+      if (type && active) update(document.elementFromPoint(x, y))
+    })
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] })
+    unsubscribe = onCursorPreferenceChange(sync)
+    enabled.addEventListener('change', sync)
+    document.addEventListener('pointerleave', hide)
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('blur', hide)
   })
 
   onUnmounted(() => {
-    offPrefChange?.()
-    teardown()
+    active = false
+    unsubscribe?.()
+    observer?.disconnect()
+    enabled.removeEventListener('change', sync)
+    document.removeEventListener('pointermove', move)
+    document.removeEventListener('pointerleave', hide)
+    document.removeEventListener('visibilitychange', hide)
+    window.removeEventListener('blur', hide)
+    hide()
+    canvas?.remove()
   })
 }

@@ -1,248 +1,188 @@
 <template>
-  <header class="topbar">
-    <div class="topbar-inner">
-    <router-link to="/" class="topbar-logo">
-      <svg class="logo-mark" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <rect x="3" y="3" width="14" height="14" stroke="#e85d04" stroke-width="1.5" fill="none"/>
-        <path d="M6 10h8M10 6v8" stroke="#e85d04" stroke-width="1.5"/>
-      </svg>
-      CYINC.LOG
-    </router-link>
-
-    <span class="topbar-clock" aria-label="当前时间">{{ clockText }}</span>
-
-    <nav class="topbar-nav" :class="{ open: menuOpen }">
-      <router-link to="/" @mouseenter="onNavHover('Home')" @click="menuOpen = false">首页</router-link>
-      <router-link to="/about" @mouseenter="onNavHover('About')" @click="menuOpen = false">关于</router-link>
-      <router-link to="/archive" @mouseenter="onNavHover('Archive')" @click="menuOpen = false">归档</router-link>
-      <router-link to="/projects" @mouseenter="onNavHover('Projects')" @click="menuOpen = false">项目</router-link>
-      <router-link to="/app" @mouseenter="onNavHover('PlatformHome')" @click="menuOpen = false">主站</router-link>
-    </nav>
-
-    <div class="topbar-actions">
-      <button @click="toggleDarkMode" class="theme-btn" :title="isDarkMode ? '浅色模式' : '深色模式'">
-        {{ isDarkMode ? '☀' : '☾' }}
-      </button>
-      <button @click="toggleCursorMode" class="theme-btn" :title="nativeCursor ? '恢复自定义光标' : '使用系统原生鼠标'">
-        {{ nativeCursor ? '↖' : '🖱' }}
+  <header class="topbar" @keydown.esc="closeMenu">
+    <div class="inner">
+      <router-link to="/" class="brand" @click="menuOpen = false">
+        <span class="mark" aria-hidden="true">+</span>CYINC.LOG
+      </router-link>
+      <nav id="journal-nav" aria-label="博客导航" :class="{ open: menuOpen }">
+        <router-link
+          v-for="link in links"
+          :key="link.name"
+          :to="{ name: link.name }"
+          @mouseenter="onNavHover(link.name)"
+          @click="menuOpen = false"
+          >{{ link.text }}</router-link
+        >
+        <router-link class="mobile" to="/app" @click="menuOpen = false">主站</router-link>
+      </nav>
+      <button
+        :aria-label="isDarkMode ? '切换至浅色模式' : '切换至深色模式'"
+        @click="isDarkMode = toggleTheme()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g v-if="isDarkMode">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3" />
+          </g>
+          <path v-else d="M21.6 14A9.7 9.7 0 1 1 10 2.4 8 8 0 0 0 21.6 14Z" />
+        </svg>
       </button>
       <button
-        class="menu-btn"
-        :aria-expanded="menuOpen"
+        ref="toggle"
+        class="mobile"
         aria-label="菜单"
+        aria-controls="journal-nav"
+        :aria-expanded="menuOpen"
         @click="menuOpen = !menuOpen"
       >
-        {{ menuOpen ? '✕' : '☰' }}
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path :d="menuOpen ? 'M4 4l16 16M4 20 20 4' : 'M2 5H22M2 12H22M2 19H22'" />
+        </svg>
       </button>
     </div>
-    </div>
+    <div v-if="menuOpen" class="overlay mobile" @click="closeMenu"></div>
   </header>
-  <div v-if="menuOpen" class="nav-overlay" @click="menuOpen = false"></div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref } from 'vue'
 import { onNavHover } from '../composables/useLinkPrefetch'
-import { applyTheme, getInitialDarkState, toggleTheme } from '../utils/theme.js'
-import { prefersNativeCursor, setNativeCursor } from '../utils/cursorPreference.js'
+import { getInitialDarkState, toggleTheme } from '../utils/theme'
 
-const route = useRoute()
-const isDarkMode = ref(getInitialDarkState())
-const nativeCursor = ref(prefersNativeCursor())
+const links = [
+  { name: 'Home', text: '笔记' },
+  { name: 'Archive', text: '归档' },
+  { name: 'Projects', text: '项目' },
+  { name: 'FocusSpace', text: '自习室' },
+  { name: 'About', text: '关于' },
+]
 const menuOpen = ref(false)
-const clockText = ref('')
-let clockTimer = null
-
-function updateClock() {
-  const now = new Date()
-  clockText.value = now.toLocaleTimeString('zh-CN', { hour12: false })
-}
-
-watch(() => route.path, () => {
+const toggle = ref(null)
+const isDarkMode = ref(getInitialDarkState())
+function closeMenu() {
   menuOpen.value = false
-})
-
-watch(menuOpen, (open) => {
-  document.body.style.overflow = open ? 'hidden' : ''
-})
-
-const toggleDarkMode = () => {
-  isDarkMode.value = toggleTheme()
+  toggle.value?.focus()
 }
-
-const toggleCursorMode = () => {
-  nativeCursor.value = !nativeCursor.value
-  setNativeCursor(nativeCursor.value)
-}
-
-onMounted(() => {
-  updateClock()
-  clockTimer = setInterval(updateClock, 1000)
-  isDarkMode.value = getInitialDarkState()
-  applyTheme(isDarkMode.value)
-})
-
-onUnmounted(() => {
-  document.body.style.overflow = ''
-  if (clockTimer) clearInterval(clockTimer)
-})
 </script>
 
 <style scoped>
 .topbar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--safe-top) 0 0;
-  height: calc(var(--topbar-height) + var(--safe-top));
-  background: var(--topbar-bg);
-  color: #fff;
-  font-family: var(--mono);
-  font-size: 0.75rem;
   position: sticky;
   top: 0;
   z-index: 1001;
+  background: #1a1a1a;
+  color: white;
+  padding-top: var(--safe-top);
 }
-
-.topbar-inner {
-  display: flex;
-  align-items: center;
-  width: var(--content-width);
-  max-width: none;
-  padding: 0 clamp(1.25rem, 2.5vw, 2.5rem);
-}
-
-.topbar-logo {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  font-weight: 500;
-  font-size: 0.85rem;
-  color: #fff;
-  text-decoration: none;
-  flex-shrink: 0;
-}
-
-.topbar-logo:hover .logo-mark {
-  transform: rotate(90deg);
-}
-
-.logo-mark {
-  transition: transform 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
-}
-
-.topbar-clock {
-  margin-left: 1rem;
-  font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.45);
-  letter-spacing: 0.06em;
-  font-size: 0.68rem;
-  flex-shrink: 0;
-}
-
-.topbar-nav {
-  display: flex;
-  margin-left: auto;
-}
-
-.topbar-nav a {
-  color: rgba(255, 255, 255, 0.65);
-  text-decoration: none;
-  padding: 0 1rem;
+.inner {
+  width: min(1220px, calc(100% - 116px));
+  margin: auto;
   height: var(--topbar-height);
   display: flex;
   align-items: center;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-  transition: all 0.15s;
+  gap: 26px;
 }
-
-.topbar-nav a:hover,
-.topbar-nav a.router-link-active {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.08);
+a {
+  color: inherit;
+  text-decoration: none;
 }
-
-.topbar-nav a.router-link-active {
-  box-shadow: inset 0 -2px 0 var(--orange);
-}
-
-.topbar-actions {
+.brand {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-left: 0.5rem;
+  gap: 12px;
+  font: 600 19px var(--mono);
+  margin-right: auto;
+  letter-spacing: 0.2px;
 }
-
-.theme-btn,
-.menu-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+.mark {
+  display: grid;
+  place-items: center;
+  border: 2px solid #f26a23;
+  width: 18px;
+  height: 18px;
+  color: #f26a23;
+  font: 18px/12px var(--mono);
+}
+nav {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  gap: 37px;
+  font-size: 15px;
+}
+nav a {
+  display: grid;
+  align-items: center;
+  color: #d8d5d0;
+}
+nav a:hover,
+nav a.router-link-active {
   color: #fff;
-  width: 36px;
-  height: 36px;
+  box-shadow: inset 0 -3px #ea5b0a;
+}
+button {
+  display: grid;
+  place-items: center;
   cursor: pointer;
-  font-size: 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-  flex-shrink: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  width: 42px;
+  height: 44px;
+  margin-right: -11px;
 }
-
-.menu-btn { display: none; font-size: 0.9rem; }
-
-.theme-btn:hover,
-.menu-btn:hover {
-  background: var(--orange);
-  border-color: var(--orange);
+button:hover {
+  color: #ff9956;
 }
-
-.nav-overlay {
+svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.65;
+}
+.mobile {
   display: none;
 }
-
-@media (max-width: 768px) {
-  .topbar-inner { padding: 0 1rem; }
-  .topbar-clock { display: none; }
-  .menu-btn { display: flex; }
-
-  .topbar-nav {
-    position: fixed;
-    top: calc(var(--topbar-height) + var(--safe-top));
-    right: 0;
+@media (max-width: 900px) {
+  .inner {
+    width: calc(100% - 36px);
+    gap: 12px;
+  }
+  .brand {
+    font-size: 16px;
+    gap: 10px;
+  }
+  .mark {
+    font-size: 15px;
+    width: 16px;
+    height: 16px;
+  }
+  nav {
+    display: none;
+    position: absolute;
+    top: 100%;
     left: 0;
-    flex-direction: column;
-    margin-left: 0;
-    background: var(--topbar-bg);
-    border-bottom: 2px solid var(--orange);
-    transform: translateY(-110%);
-    opacity: 0;
-    pointer-events: none;
-    transition: transform 0.2s, opacity 0.2s;
-    z-index: 1000;
-  }
-
-  .topbar-nav.open {
-    transform: translateY(0);
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .topbar-nav a {
-    border-left: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    right: 0;
     height: auto;
-    padding: 0.9rem 1.25rem;
-    font-size: 0.8rem;
+    max-height: 70dvh;
+    overflow-y: auto;
+    background: #1a1a1a;
+    z-index: 2;
   }
-
-  .nav-overlay {
-    display: block;
+  nav a {
+    min-height: 48px;
+    padding: 0 18px;
+  }
+  .mobile,
+  nav.open {
+    display: grid;
+    gap: 0;
+  }
+  .overlay {
     position: fixed;
-    inset: calc(var(--topbar-height) + var(--safe-top)) 0 0 0;
-    background: rgba(0, 0, 0, 0.35);
-    z-index: 999;
+    inset: calc(var(--topbar-height) + var(--safe-top)) 0 0;
+    background: #0006;
   }
 }
 </style>

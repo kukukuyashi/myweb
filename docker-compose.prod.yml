@@ -8,6 +8,9 @@ services:
       dockerfile: Dockerfile
     env_file:
       - ./backend/.env
+    environment:
+      # 只写可重新生成的搜索预览和订阅文件，正文及索引仍在 /data/site。
+      BLOG_INDEX_ROOT: /data/web
     extra_hosts:
       # Linux ECS 无 Docker Desktop，需 host-gateway 才能解析 host.docker.internal
       - "host.docker.internal:host-gateway"
@@ -18,7 +21,7 @@ services:
       - uploads_data:/app/uploads
       # 笔记管理台：读写 Markdown 源
       - ./笔记:/data/notes
-      # 前端静态站（仅供读取 img/ 等）
+      # 前端静态站（读取构建模板、生成搜索预览）
       - ./myweb:/data/web
       # 运行时数据（posts.json + Content/）：独立目录，与 myweb/ 物理隔离，防 rsync 覆盖
       - ./site-data:/data/site

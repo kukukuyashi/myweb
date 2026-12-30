@@ -306,18 +306,22 @@ export function ensurePostsCatalogLoaded() {
   if (_postsCatalogPromise) return _postsCatalogPromise
 
   _postsCatalogPromise = (async () => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 5500)
     try {
       const base = import.meta.env.BASE_URL || '/myweb/'
-      const res = await fetch(`${base}data/posts.json`, { cache: 'no-cache' })
+      const res = await fetch(`${base}data/posts.json`, { cache: 'no-cache', signal: controller.signal })
       if (res.ok) {
         const data = await res.json()
         const list = Array.isArray(data?.posts) ? data.posts : Array.isArray(data) ? data : null
-        if (list?.length) {
+        if (list) {
           posts.splice(0, posts.length, ...list)
         }
       }
     } catch {
       /* keep bundled posts */
+    } finally {
+      clearTimeout(timer)
     }
     _postsCatalogLoaded = true
     return posts
@@ -328,7 +332,7 @@ export function ensurePostsCatalogLoaded() {
 
 /** 文章详情页路由 */
 export function postUrl(id) {
-  return `/content/${id}`
+  return `/content/${id}/`
 }
 
 /** 按 id 查找文章 */
@@ -381,7 +385,7 @@ export const FAN_TAG_FILTERS = {
 /** 首页精选（带 url） */
 export function getFeaturedPost() {
   const post = getPostById(FEATURED_POST_ID) ?? getLatestPost()
-  return { ...post, url: postUrl(post.id) }
+  return post ? { ...post, url: postUrl(post.id) } : null
 }
 
 /** 首页大卡片：精选 + 最新，最多 limit 篇 */
@@ -471,11 +475,10 @@ export function tagUrl(tag) {
 
 /** 按标签筛选（含 ACG 粉丝标签别名） */
 export function getPostsByTag(tag) {
-  const decoded = decodeURIComponent(tag)
   return getPostsSorted()
     .filter(p => {
-      if (FAN_TAG_FILTERS[decoded]) return postMatchesFanTag(p, decoded)
-      return (p.tags || []).includes(decoded)
+      if (FAN_TAG_FILTERS[tag]) return postMatchesFanTag(p, tag)
+      return (p.tags || []).includes(tag)
     })
     .map(p => ({ ...p, url: postUrl(p.id) }))
 }

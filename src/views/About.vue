@@ -7,7 +7,7 @@
           <InkRevealPanel
             tag="section"
             root-class="about-hero about-hero--ink"
-            :image="heroImageUrl"
+            :image="heroImage"
             position="78% center"
             :r-end="122"
             fade-direction="left"
@@ -96,8 +96,9 @@ import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import NavBar from '../components/NavBar.vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import InkRevealPanel from '../components/InkRevealPanel.vue'
-import { usePageMeta } from '../composables/usePageMeta'
+import { usePageMeta, absoluteAssetUrl } from '../composables/usePageMeta'
 import { imgUrl } from '../data/profile'
+import { hasThumb, toThumbRel } from '../utils/thumbs'
 import { friendLinks as defaultFriendLinks } from '../data/social'
 import { defaultAboutContent, cloneSitePageContent } from '../data/sitePageDefaults'
 import { fetchSitePage } from '../api/sitePages'
@@ -115,13 +116,16 @@ function teleportRandom() {
   if (link) window.open(link.url, '_blank', 'noopener')
 }
 
-usePageMeta({
+usePageMeta(() => ({
   title: '关于我',
   description: 'Cyinc — 前端与 Agent 学习者，ACG 爱好者。技术笔记 + 音乐室 + 贴纸墙。',
-  image: imgUrl(aboutContent.value.avatar),
-})
+  image: absoluteAssetUrl(aboutContent.value.avatar),
+}))
 
-const heroImageUrl = computed(() => imgUrl(aboutContent.value.heroImage))
+const heroImage = computed(() => {
+  const path = aboutContent.value.heroImage
+  return hasThumb(path) ? toThumbRel(path) : path
+})
 const avatarUrl = computed(() => imgUrl(aboutContent.value.avatar))
 
 onMounted(async () => {

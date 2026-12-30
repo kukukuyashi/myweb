@@ -93,7 +93,7 @@ function buildHtml({ title, description, url, ogType = 'website', jsonLd, bodyHt
     .map(href => `  <link rel="stylesheet" crossorigin href="${escHtml(href)}">`)
     .join('\n')
   const jsonLdTag = jsonLd
-    ? `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n`
+    ? `  <script id="cyinc-json-ld" type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n`
     : ''
 
   return `<!DOCTYPE html>
@@ -113,7 +113,7 @@ function buildHtml({ title, description, url, ogType = 'website', jsonLd, bodyHt
   <meta name="twitter:description" content="${escHtml(desc)}">
   <meta name="twitter:image" content="${escHtml(ogImageAbs)}">
   <link rel="canonical" href="${escHtml(url)}">
-  <link rel="icon" type="image/png" href="${base}img/xiaoqing.png">
+  <link rel="icon" type="image/png" href="${base}favicon-64.png" sizes="64x64">
   <link rel="alternate" type="application/rss+xml" title="${escHtml(SITE_NAME)} RSS" href="${base}feed.xml">
   <title>${escHtml(fullTitle)}</title>
 ${jsonLdTag}${styleTags}
@@ -192,8 +192,10 @@ for (const route of staticRoutes) {
 
 for (const post of posts) {
   const routePath = `content/${post.id}`
-  const url = siteUrl(routePath)
+  const url = siteUrl(routePath + '/')
   const articleHtml = readArticleHtml(post)
+    .replace(/<h1\b([^>]*)>([\s\S]*?)<\/h1>/gi, (_, attrs, text) =>
+      text.trim() === escHtml(post.title.trim()) ? '' : '<h2' + attrs + '>' + text + '</h2>')
   const bodyHtml = `<h1>${escHtml(post.title)}</h1>
 <p class="prerender-meta">${escHtml(post.date)} · ${escHtml(post.category)}</p>
 <div class="prerender-article">${articleHtml}</div>`
@@ -214,7 +216,7 @@ for (const tag of getTags()) {
   const tagPosts = getPostsByTag(tag)
   const routePath = `tags/${encodeURIComponent(tag)}`
   const listItems = tagPosts
-    .map(p => `<li><a href="${siteUrl(`content/${p.id}`)}">${escHtml(p.title)}</a> <span>${escHtml(p.date)}</span></li>`)
+    .map(p => `<li><a href="${siteUrl(`content/${p.id}/`)}">${escHtml(p.title)}</a> <span>${escHtml(p.date)}</span></li>`)
     .join('\n')
   const bodyHtml = `<h1>#${escHtml(tag)}</h1>
 <p class="prerender-meta">${tagPosts.length} 篇文章</p>

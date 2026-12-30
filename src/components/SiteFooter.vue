@@ -6,6 +6,8 @@
         <p class="footer-desc">写给自己的技术学习日志</p>
       </div>
       <div class="footer-links">
+        <router-link to="/app">主站</router-link>
+        <button class="cursor-toggle" @click="toggleCursor">{{ nativeCursor ? '启用动画光标' : '使用系统光标' }}</button>
         <router-link to="/archive">归档</router-link>
         <router-link to="/projects">项目</router-link>
         <router-link to="/changelog">更新</router-link>
@@ -55,7 +57,13 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { prefersNativeCursor, setNativeCursor } from '../utils/cursorPreference'
+const nativeCursor = ref(prefersNativeCursor())
+function toggleCursor() {
+  nativeCursor.value = !nativeCursor.value
+  setNativeCursor(nativeCursor.value)
+}
 import { posts } from '../data/posts'
 
 /** ICP 备案号（管局已通过） */
@@ -78,6 +86,8 @@ const reportMailto = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent('[CYIN
 
 <style scoped>
 .site-footer {
+  --steel: #335c73;
+  --orange: #a13c00;
   border-top: 1px solid var(--border);
   background: var(--bg-paper);
   margin-top: 3rem;
@@ -85,9 +95,14 @@ const reportMailto = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent('[CYIN
   padding: 1.75rem 1.5rem calc(5.5rem + var(--safe-bottom, 0px));
 }
 
+[data-theme="dark"] .site-footer {
+  --steel: #9acde4;
+  --orange: #ffa067;
+}
+
 .footer-inner {
   width: var(--content-width);
-  max-width: none;
+  max-width: 100%;
   margin: 0 auto;
   padding: 0 clamp(1.25rem, 2.5vw, 2.5rem);
   display: flex;
@@ -96,7 +111,7 @@ const reportMailto = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent('[CYIN
   align-items: flex-start;
   justify-content: space-between;
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
 }
 
 .footer-logo {
@@ -125,6 +140,19 @@ const reportMailto = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent('[CYIN
   letter-spacing: 0.04em;
 }
 
+.cursor-toggle {
+  background: transparent;
+  color: var(--text);
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .cursor-toggle { display: none; }
+}
+
+.cursor-toggle:hover,
 .footer-links a:hover {
   color: var(--orange);
 }
@@ -160,7 +188,7 @@ const reportMailto = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent('[CYIN
 
 .footer-rss {
   margin: 0;
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   word-break: break-all;
 }
