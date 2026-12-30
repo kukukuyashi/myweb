@@ -348,7 +348,7 @@ function formatTimelineDate(date) {
 
 .archive-panel-label {
   font-family: var(--mono);
-  font-size: 0.62rem;
+  font-size: 0.78rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -426,7 +426,7 @@ function formatTimelineDate(date) {
 .archive-type-desc {
   display: block;
   margin-top: 0.15rem;
-  font-size: 0.68rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
   line-height: 1.35;
 }
@@ -647,7 +647,7 @@ function formatTimelineDate(date) {
 
 .archive-stream-cat {
   font-family: var(--mono);
-  font-size: 0.6rem;
+  font-size: 0.78rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--cat-color, var(--steel));
@@ -669,7 +669,7 @@ function formatTimelineDate(date) {
 
 .archive-stream-tag {
   font-family: var(--mono);
-  font-size: 0.56rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
   text-decoration: none;
 }

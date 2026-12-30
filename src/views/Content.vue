@@ -481,7 +481,7 @@ onUnmounted(() => {
 
 .article-copy-link {
   font-family: var(--mono);
-  font-size: 0.62rem;
+  font-size: 0.78rem;
   letter-spacing: 0.06em;
   padding: 0.3rem 0.65rem;
   border: 1px solid var(--border);
@@ -512,7 +512,7 @@ onUnmounted(() => {
 
 .series-inline-title {
   font-family: var(--mono);
-  font-size: 0.68rem;
+  font-size: 0.78rem;
   color: var(--series-accent, var(--orange));
   margin: 0 0 0.65rem;
   letter-spacing: 0.04em;
@@ -554,7 +554,7 @@ onUnmounted(() => {
 
 .read-complete {
   font-family: var(--mono);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   color: var(--orange);
   letter-spacing: 0.08em;
   margin: 1.5rem 0 0;
@@ -572,7 +572,7 @@ onUnmounted(() => {
 
 .tag-link {
   font-family: var(--mono);
-  font-size: 0.65rem;
+  font-size: 0.78rem;
   color: var(--steel);
   text-decoration: none;
   padding: 0.15rem 0.45rem;
@@ -614,7 +614,7 @@ onUnmounted(() => {
 
 .nav-label {
   font-family: var(--mono);
-  font-size: 0.65rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
   text-transform: uppercase;
 }
@@ -659,13 +659,17 @@ onUnmounted(() => {
 
 .related-date {
   font-family: var(--mono);
-  font-size: 0.65rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
   flex-shrink: 0;
 }
 
 .article-content {
   overflow-wrap: anywhere;
+}
+
+.article-body {
+  font-size: 1.0625rem;
 }
 
 .article-body :deep(:is(ol,ul)) {
@@ -692,7 +696,7 @@ onUnmounted(() => {
   background: var(--topbar-bg);
   color: #fff;
   font-family: var(--mono);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   text-transform: uppercase;
 }
 
@@ -814,7 +818,7 @@ onUnmounted(() => {
     z-index: 40;
     padding: 0.45rem 0.7rem;
     font-family: var(--mono);
-    font-size: 0.65rem;
+    font-size: 0.78rem;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: #fff;

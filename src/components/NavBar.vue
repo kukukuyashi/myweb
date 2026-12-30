@@ -65,6 +65,9 @@ function closeMenu() {
 }
 </script>
 
+<!-- 所有博客页面共享此导航，字体样式随博客路由加载。 -->
+<style src="../styles/fonts/xiaolai/faces.css"></style>
+
 <style scoped>
 .topbar {
   position: sticky;

@@ -2,7 +2,10 @@
   <div v-if="showBlogBackdrop" class="blog-backdrop" :style="blogBackdropStyle" aria-hidden="true"></div>
   <PageRails v-if="showBlogBackdrop" />
   <PlatformRails v-if="!isAdminRoute && isPlatformRoute" />
-  <div class="route-stage" :class="{ 'route-stage--admin': isAdminRoute }">
+  <div
+    class="route-stage"
+    :class="{ 'route-stage--admin': isAdminRoute, 'route-stage--blog': isBlogRoute }"
+  >
     <router-view v-slot="{ Component, route }">
       <transition :name="transitionName">
         <component :is="Component" :key="route.name === 'Home' ? route.path : route.fullPath" />
@@ -43,6 +46,7 @@ const route = useRoute()
 const musicStore = useMusicStore()
 const isAdminRoute = computed(() => route.name === 'NotesAdmin')
 const isPlatformRoute = computed(() => route.path.startsWith('/app'))
+const isBlogRoute = computed(() => !isPlatformRoute.value && !route.path.startsWith('/admin'))
 const isAuthRoute = computed(() => route.name === 'Login' || route.name === 'Register')
 
 /* 博客区移动端毛玻璃背景（与主站同款爱莉图，仅 CSS 在 ≤768px 显示） */
@@ -140,6 +144,16 @@ const { transitionName } = useRouteTransition(router)
 .route-stage {
   position: relative;
   min-height: calc(100vh - var(--topbar-height));
+}
+
+.route-stage--blog {
+  --sans: 'Xiaolai', 'IBM Plex Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', 'Xiaolai', ui-monospace, Consolas, monospace;
+  font-family: var(--sans);
+}
+
+.route-stage--blog :where(button, input, select, textarea) {
+  font-family: inherit;
 }
 
 .route-stage--admin {

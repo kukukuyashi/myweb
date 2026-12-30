@@ -279,10 +279,7 @@ watch([query, category, tag, page], ([q, category, tag, page]) => {
   --panel: #21201e;
   --intro: #4d4a44;
   --secondary: #625e58;
-  font:
-    16px/1.65 'IBM Plex Sans',
-    'Microsoft YaHei',
-    sans-serif;
+  font: 16px/1.65 var(--sans);
   color: var(--ink);
   background: var(--paper);
   min-height: 100vh;
@@ -399,10 +396,7 @@ main {
 }
 .kicker span {
   color: var(--link);
-  font:
-    600 15px 'IBM Plex Sans',
-    'Microsoft YaHei',
-    sans-serif;
+  font: 600 15px var(--sans);
   display: flex;
   align-items: center;
   gap: 9px;
@@ -641,7 +635,7 @@ time,
   }
   .feature h1 {
     font-size: 29px;
-    letter-spacing: -1px;
+    letter-spacing: -0.5px;
     margin: 22px 0 19px;
     line-height: 1.31;
   }
