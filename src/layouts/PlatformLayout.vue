@@ -2,6 +2,7 @@
   <div
     class="platform-layout"
     :class="{
+      'platform-layout--home': isHome,
       'platform-layout--auth': isAuthRoute,
       'platform-layout--sidebar-collapsed': sidebarCollapsed && !isAuthRoute,
       'platform-layout--focus': route.name === 'FocusSpace',
@@ -9,7 +10,7 @@
     :style="layoutStyle"
   >
     <div
-      v-if="!isAuthRoute && backdropUrl && !bgHidden"
+      v-if="!isHome && !isAuthRoute && backdropUrl && !bgHidden"
       class="platform-backdrop"
       :style="backdropStyle"
       aria-hidden="true"
@@ -51,6 +52,7 @@ import { imgUrl } from '../data/profile.js'
 const route = useRoute()
 const { collapsed: sidebarCollapsed } = usePlatformSidebar()
 const footerYear = computed(() => new Date().getFullYear())
+const isHome = computed(() => route.name === 'PlatformHome')
 const isAuthRoute = computed(() => route.name === 'Login' || route.name === 'Register' || route.name === 'ForgotPassword')
 
 const backdropUrl = imgUrl(PLATFORM_POST_INK_IMAGE)
@@ -256,5 +258,37 @@ const backdropStyle = computed(() => {
   .platform-layout:not(.platform-layout--auth) .platform-main {
     padding-top: 3.5rem;
   }
+}
+/* 首页使用独立的纸面和横向导航，其他内页保留背景与侧栏偏好。 */
+.platform-layout--home {
+  --paper: #f9f6ef;
+  --ink: #211f1d;
+  --muted-ink: #605d55;
+  --rule: #d6d0c5;
+  --photo: #fffefb;
+  --accent: #b9470c;
+  --on-accent: #fff;
+  --home-width: min(89.6%, 1170px);
+  background: var(--paper);
+  color: var(--ink);
+}
+[data-theme="dark"] .platform-layout--home {
+  --paper: #222224;
+  --ink: #faf7f0;
+  --muted-ink: #c6c1b9;
+  --rule: #504f4b;
+  --photo: #353436;
+  --accent: #ff9d60;
+  --on-accent: #231d1b;
+}
+.platform-layout.platform-layout--home .platform-body {
+  margin: 0;
+  min-height: auto;
+}
+.platform-layout.platform-layout--home .platform-main { padding: 0; }
+.platform-layout--home .platform-main::before { display: none; }
+.platform-layout--home .platform-footer {
+  background: var(--paper);
+  font-size: .82rem;
 }
 </style>

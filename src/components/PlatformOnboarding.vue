@@ -1,67 +1,64 @@
 <template>
-  <transition name="onb-fade">
-    <div v-if="visible" class="onb-mask" @click.self="skip">
-      <div class="onb-card platform-panel" role="dialog" aria-modal="true" aria-label="进站指引">
-        <button type="button" class="onb-close" aria-label="关闭" @click="skip">✕</button>
+  <dialog ref="guide" class="onb-mask" aria-label="进站指引" @click.self="finish">
+    <div class="onb-card">
+      <button type="button" class="onb-close" aria-label="关闭" @click="finish">✕</button>
 
-        <p class="onb-coord">GUIDE · {{ step + 1 }} / {{ steps.length }}</p>
+      <p class="onb-coord">GUIDE · {{ step + 1 }} / {{ steps.length }}</p>
 
-        <transition :name="dir === 'next' ? 'onb-slide-next' : 'onb-slide-prev'" mode="out-in">
-          <div :key="step" class="onb-step">
-            <span class="onb-glyph" aria-hidden="true">{{ current.glyph }}</span>
-            <h2 class="onb-title">{{ current.title }}</h2>
-            <p class="onb-desc">{{ current.desc }}</p>
-            <router-link
-              v-if="current.to"
-              :to="current.to"
-              class="platform-btn-ghost onb-jump"
-              @click="finish"
-            >{{ current.linkText }} →</router-link>
-          </div>
-        </transition>
-
-        <div class="onb-dots" aria-hidden="true">
-          <span
-            v-for="(s, i) in steps"
-            :key="i"
-            class="onb-dot"
-            :class="{ 'is-active': i === step }"
-            @click="goto(i)"
-          />
+      <transition :name="dir === 'next' ? 'onb-slide-next' : 'onb-slide-prev'" mode="out-in">
+        <div :key="step" class="onb-step">
+          <span class="onb-glyph" aria-hidden="true">{{ current.glyph }}</span>
+          <h2 class="onb-title">{{ current.title }}</h2>
+          <p class="onb-desc">{{ current.desc }}</p>
+          <router-link
+            v-if="current.to"
+            :to="current.to"
+            class="platform-btn-ghost onb-jump"
+            @click="finish"
+          >{{ current.linkText }} →</router-link>
         </div>
+      </transition>
 
-        <div class="onb-actions">
-          <button type="button" class="onb-skip" @click="skip">不用了，直接逛</button>
-          <div class="onb-nav">
-            <button
-              v-if="step > 0"
-              type="button"
-              class="platform-btn-ghost"
-              @click="prev"
-            >上一步</button>
-            <button
-              v-if="step < steps.length - 1"
-              type="button"
-              class="platform-btn-primary"
-              @click="next"
-            >下一步</button>
-            <button
-              v-else
-              type="button"
-              class="platform-btn-primary"
-              @click="finish"
-            >开始逛逛</button>
-          </div>
+      <div class="onb-dots">
+        <button type="button" :aria-label="'第' + (i+1) + '步'"
+          v-for="(_, i) in steps"
+          :key="i"
+          class="onb-dot"
+          :aria-current="i === step ? 'step' : undefined"
+          :class="{ 'is-active': i === step }"
+          @click="goto(i)"
+        />
+      </div>
+
+      <div class="onb-actions">
+        <button type="button" class="onb-skip" @click="finish">不用了，直接逛</button>
+        <div class="onb-nav">
+          <button
+            v-if="step > 0"
+            type="button"
+            class="platform-btn-ghost"
+            @click="prev"
+          >上一步</button>
+          <button
+            v-if="step < steps.length - 1"
+            type="button"
+            class="platform-btn-primary"
+            @click="next"
+          >下一步</button>
+          <button
+            v-else
+            type="button"
+            class="platform-btn-primary"
+            @click="finish"
+          >开始逛逛</button>
         </div>
       </div>
     </div>
-  </transition>
+  </dialog>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-
-const STORAGE_KEY = 'platform-onboarding-v1'
+import { ref, computed } from 'vue'
 
 const steps = [
   {
@@ -79,7 +76,7 @@ const steps = [
   {
     glyph: '♫',
     title: '音乐室 & 番茄钟',
-    desc: '音乐室能边听边逛；番茄钟帮你专注学习工作。都是我自己在用的小工具。',
+    desc: '音乐室能边听边逛，自习室里有番茄钟。都是我自己在用的小工具。',
     to: '/app/music',
     linkText: '进音乐室',
   },
@@ -93,21 +90,17 @@ const steps = [
   {
     glyph: '✎',
     title: '也欢迎逛逛博客',
-    desc: '想看我写的技术笔记和折腾记录，随时可以从侧栏「返回博客」。逛开心就好，欢迎常来！',
+    desc: '想看我写的技术笔记和折腾记录，从顶部「技术博客」就能过去。逛开心就好，欢迎常来！',
     to: '/',
     linkText: '看看博客',
   },
 ]
 
-const visible = ref(false)
+const guide = ref(null)
 const step = ref(0)
 const dir = ref('next')
 
 const current = computed(() => steps[step.value])
-
-function markDone() {
-  try { localStorage.setItem(STORAGE_KEY, '1') } catch { /* ignore */ }
-}
 
 function next() {
   if (step.value < steps.length - 1) {
@@ -128,36 +121,28 @@ function goto(i) {
   step.value = i
 }
 
-function skip() {
-  visible.value = false
-  markDone()
-}
-
 function finish() {
-  visible.value = false
-  markDone()
+  guide.value.close()
 }
 
 function open() {
   step.value = 0
   dir.value = 'next'
-  visible.value = true
+  guide.value.showModal()
 }
-
-onMounted(() => {
-  let seen = false
-  try { seen = localStorage.getItem(STORAGE_KEY) === '1' } catch { seen = false }
-  if (!seen) {
-    setTimeout(() => { visible.value = true }, 600)
-  }
-  window.addEventListener('platform-open-onboarding', open)
-})
 
 defineExpose({ open })
 </script>
 
 <style scoped>
-.onb-mask {
+.onb-mask[open] {
+  border: none;
+  color: var(--ink);
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
   position: fixed;
   inset: 0;
   z-index: 2000;
@@ -165,7 +150,7 @@ defineExpose({ open })
   align-items: center;
   justify-content: center;
   padding: 1.2rem;
-  background: color-mix(in srgb, #000 55%, transparent);
+  background: #0007;
   backdrop-filter: blur(4px);
 }
 
@@ -173,6 +158,10 @@ defineExpose({ open })
   position: relative;
   width: min(30rem, 100%);
   padding: 1.6rem 1.5rem 1.3rem;
+  background: var(--paper);
+  border-radius: 6px;
+  max-height: 92dvh;
+  overflow-y: auto;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
 }
 
@@ -239,14 +228,14 @@ defineExpose({ open })
 }
 
 .onb-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--border);
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: radial-gradient(circle, var(--rule) 4px, transparent 4.5px);
   cursor: pointer;
   transition: background 0.2s, transform 0.2s;
 }
-.onb-dot.is-active { background: var(--orange); transform: scale(1.25); }
+.onb-dot.is-active { background: radial-gradient(circle, var(--accent) 5px, transparent 5.5px); }
 
 .onb-actions {
   display: flex;
@@ -269,11 +258,6 @@ defineExpose({ open })
 
 .onb-nav { display: flex; gap: 0.5rem; margin-left: auto; }
 
-.onb-fade-enter-active,
-.onb-fade-leave-active { transition: opacity 0.3s ease; }
-.onb-fade-enter-from,
-.onb-fade-leave-to { opacity: 0; }
-
 .onb-slide-next-enter-active,
 .onb-slide-prev-enter-active { transition: opacity 0.22s ease, transform 0.22s ease; }
 .onb-slide-next-leave-active,
@@ -282,6 +266,10 @@ defineExpose({ open })
 .onb-slide-next-leave-to { opacity: 0; transform: translateX(-18px); }
 .onb-slide-prev-enter-from { opacity: 0; transform: translateX(-18px); }
 .onb-slide-prev-leave-to { opacity: 0; transform: translateX(18px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-step { transition: none; }
+}
 
 @media (max-width: 480px) {
   .onb-actions { flex-direction: column-reverse; align-items: stretch; }

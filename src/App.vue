@@ -1,7 +1,7 @@
 <template>
   <div v-if="showBlogBackdrop" class="blog-backdrop" :style="blogBackdropStyle" aria-hidden="true"></div>
   <PageRails v-if="showBlogBackdrop" />
-  <PlatformRails v-if="!isAdminRoute && isPlatformRoute" class="public-typography" />
+  <PlatformRails v-if="isPlatformRoute && route.name !== 'PlatformHome'" class="public-typography" />
   <div
     class="route-stage"
     :class="{ 'route-stage--admin': isAdminRoute, 'public-typography': isPublicRoute }"

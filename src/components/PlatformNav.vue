@@ -1,5 +1,10 @@
-﻿<template>
-  <aside class="platform-sidebar" :class="{ open: menuOpen, 'is-collapsed': collapsed }">
+<template>
+  <PlatformHomeNav
+    v-if="route.name === 'PlatformHome'"
+    :signed-in="hasToken"
+    :unread="unreadCount"
+  />
+  <aside v-else class="platform-sidebar" :class="{ open: menuOpen, 'is-collapsed': collapsed }">
     <div class="sidebar-inner">
       <div class="sidebar-top">
         <router-link to="/app" class="sidebar-logo" @click="menuOpen = false">
@@ -66,60 +71,8 @@
 
       <SidebarMusicPanel variant="sidebar" @navigate="menuOpen = false" />
 
-
-
       <div class="sidebar-footer">
-        <div class="sidebar-backdrop-ctrl">
-          <label class="sidebar-switch">
-            <span>隐藏背景图</span>
-            <input
-              type="checkbox"
-              :checked="bgHidden"
-              @change="setForumBgHidden($event.target.checked)"
-            />
-          </label>
-          <label class="sidebar-switch">
-            <span>卡片不透明</span>
-            <input
-              type="checkbox"
-              :checked="cardSolid"
-              @change="setForumCardSolid($event.target.checked)"
-            />
-          </label>
-          <label class="sidebar-slider" :class="{ 'is-disabled': bgHidden }">
-            <span class="sidebar-slider-label">背景模糊 <em>{{ backdropBlur }}</em></span>
-            <input
-              type="range"
-              :min="BLUR_RANGE.min"
-              :max="BLUR_RANGE.max"
-              :value="backdropBlur"
-              :disabled="bgHidden"
-              @input="setForumBlur($event.target.value)"
-            />
-          </label>
-          <label class="sidebar-slider" :class="{ 'is-disabled': bgHidden }">
-            <span class="sidebar-slider-label">背景暗度 <em>{{ backdropDark }}</em></span>
-            <input
-              type="range"
-              :min="DARK_RANGE.min"
-              :max="DARK_RANGE.max"
-              :value="backdropDark"
-              :disabled="bgHidden"
-              @input="setForumDark($event.target.value)"
-            />
-          </label>
-          <label class="sidebar-slider" :class="{ 'is-disabled': cardSolid }">
-            <span class="sidebar-slider-label">卡片不透明度 <em>{{ cardSolid ? 100 : cardOpacity }}</em></span>
-            <input
-              type="range"
-              :min="CARD_RANGE.min"
-              :max="CARD_RANGE.max"
-              :value="cardOpacity"
-              :disabled="cardSolid"
-              @input="setForumCardOpacity($event.target.value)"
-            />
-          </label>
-        </div>
+        <PlatformBackdropControls />
         <button type="button" class="sidebar-theme" @click="toggleDarkMode">
           {{ isDarkMode ? '☀ 浅色模式' : '☾ 深色模式' }}
         </button>
@@ -129,7 +82,7 @@
   </aside>
   <div v-if="menuOpen" class="sidebar-overlay" @click="menuOpen = false" />
   <button
-    v-if="collapsed"
+    v-if="route.name !== 'PlatformHome' && collapsed"
     type="button"
     class="sidebar-reopen"
     aria-label="展开侧栏"
@@ -139,6 +92,7 @@
     ☰
   </button>
   <button
+    v-if="route.name !== 'PlatformHome'"
     type="button"
     class="sidebar-toggle"
     :aria-expanded="menuOpen"
@@ -153,28 +107,16 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { getPlatformToken, fetchNotificationUnread } from '../api/platform.js'
 import { usePlatformSidebar } from '../composables/usePlatformSidebar.js'
-import { applyTheme, getInitialDarkState, toggleTheme } from '../utils/theme.js'
+import { getInitialDarkState, toggleTheme } from '../utils/theme.js'
 import SidebarMusicPanel from './SidebarMusicPanel.vue'
-import { useForumBackdrop, BLUR_RANGE, DARK_RANGE, CARD_RANGE } from '../composables/useForumBackdrop.js'
+import PlatformHomeNav from './PlatformHomeNav.vue'
+import PlatformBackdropControls from './PlatformBackdropControls.vue'
 
 const route = useRoute()
 const menuOpen = ref(false)
 const { collapsed, togglePlatformSidebar } = usePlatformSidebar()
 const hasToken = ref(!!getPlatformToken())
 const isDarkMode = ref(getInitialDarkState())
-const {
-  blur: backdropBlur,
-  dark: backdropDark,
-  cardOpacity,
-  bgHidden,
-  cardSolid,
-  setForumBlur,
-  setForumDark,
-  setForumCardOpacity,
-  setForumBgHidden,
-  setForumCardSolid,
-} = useForumBackdrop()
-
 const unreadCount = ref(0)
 
 async function loadUnread() {
@@ -199,8 +141,6 @@ function toggleDarkMode() {
   isDarkMode.value = toggleTheme()
 }
 
-applyTheme(isDarkMode.value)
-
 onMounted(() => {
   window.addEventListener('platform-auth-changed', syncToken)
   window.addEventListener('platform-notify-changed', loadUnread)
@@ -215,7 +155,7 @@ onUnmounted(() => {
 watch(() => route.path, () => {
   menuOpen.value = false
   syncToken()
-  loadUnread()
+  isDarkMode.value = getInitialDarkState()
 })
 
 watch(menuOpen, (open) => {
@@ -395,83 +335,6 @@ watch(menuOpen, (open) => {
   padding-top: 0.85rem;
   border-top: 1px dashed var(--border);
   margin-top: 0.75rem;
-}
-
-.sidebar-backdrop-ctrl {
-  display: grid;
-  gap: 0.5rem;
-  margin-bottom: 0.15rem;
-}
-
-.sidebar-switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: var(--mono);
-  font-size: 0.66rem;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.sidebar-switch input[type='checkbox'] {
-  width: 14px;
-  height: 14px;
-  accent-color: var(--orange);
-  cursor: pointer;
-}
-
-.sidebar-slider {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.sidebar-slider.is-disabled {
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-.sidebar-slider-label {
-  font-family: var(--mono);
-  font-size: 0.66rem;
-  color: var(--text-muted);
-  display: flex;
-  justify-content: space-between;
-}
-
-.sidebar-slider-label em {
-  font-style: normal;
-  color: var(--orange);
-}
-
-.sidebar-slider input[type='range'] {
-  width: 100%;
-  height: 3px;
-  -webkit-appearance: none;
-  appearance: none;
-  background: var(--border);
-  border-radius: 2px;
-  cursor: pointer;
-  outline: none;
-}
-
-.sidebar-slider input[type='range']::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--orange);
-  border: 2px solid var(--bg-paper);
-  cursor: pointer;
-}
-
-.sidebar-slider input[type='range']::-moz-range-thumb {
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--orange);
-  border: 2px solid var(--bg-paper);
-  cursor: pointer;
 }
 
 .sidebar-theme {
