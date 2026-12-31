@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CYINC ECS 日常更新：拉代码 + 同步前端 + 重建 API
+# CYINC ECS 日常更新：拉代码 + 同步前端 + 按需重建 API
 # 用法（ECS Workbench / SSH）：
 #   cd /var/www/cyinc && bash deploy/scripts/ecs-update.sh
 
@@ -24,6 +24,13 @@ echo "==> using compose command: $DC"
 
 echo "==> git pull ($BRANCH)"
 git fetch origin
+
+# 首次用更新前的检出版本作为基线。重建成功才推进，失败重试时不能直接用 HEAD 判断。
+API_REV_FILE="$(git rev-parse --git-path cyinc-api-revision)"
+if [ ! -s "$API_REV_FILE" ]; then
+  git rev-parse HEAD > "$API_REV_FILE"
+fi
+API_REV="$(cat "$API_REV_FILE")"
 git reset --hard "origin/$BRANCH"
 
 # 运行时数据（posts.json + Content/）住在独立的 site-data/，与 myweb/ 物理隔离
@@ -54,6 +61,21 @@ if [ -d myweb/Content ]; then
   cp -rn myweb/Content/. "$SITE_DATA/Content/" 2>/dev/null || true
 fi
 
+refresh_blog_index() {
+  echo "==> refresh published blog previews, sitemap and RSS"
+  $DC -f "$COMPOSE_FILE" exec -T api python -m app.services.blog_index
+}
+
+# 前端同步会替换静态预览。立即按已发布目录重建，避免下载后端依赖时出现旧订阅和失效链接。
+if curl -fsS --max-time 5 http://127.0.0.1:8000/api/health >/dev/null; then
+  if [ ! backend/.env -nt "$API_REV_FILE" ] && git diff --quiet "$API_REV" HEAD -- backend "$COMPOSE_FILE"; then
+    echo "API healthy, backend unchanged; reusing running container"
+    refresh_blog_index
+    exit 0
+  fi
+  refresh_blog_index || echo "Existing API cannot refresh previews; retry after rebuild"
+fi
+
 echo "==> docker compose build & up"
 # docker-compose v1.29.2 recreate 有 ContainerConfig bug，改用 build + stop + rm + up 规避
 
@@ -78,8 +100,8 @@ echo "==> wait for API health"
 for i in $(seq 1 30); do
   if curl -sf http://127.0.0.1:8000/api/health >/dev/null; then
     echo "API healthy"
-    echo "==> refresh published blog previews, sitemap and RSS"
-    $DC -f "$COMPOSE_FILE" exec -T api python -m app.services.blog_index
+    refresh_blog_index
+    git rev-parse HEAD > "$API_REV_FILE"
     # 清理回滚快照
     docker rmi "$ROLLBACK_IMG" 2>/dev/null || true
     $DC -f "$COMPOSE_FILE" ps
