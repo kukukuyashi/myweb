@@ -359,7 +359,7 @@
     </div>
 
     <Teleport to="body">
-      <div v-if="settingsOpen" class="focus-modal-backdrop" @click.self="settingsOpen = false">
+      <div v-if="settingsOpen" class="focus-modal-backdrop public-typography" @click.self="settingsOpen = false">
         <section class="focus-modal" aria-label="专注数据与设置">
           <header class="focus-modal__head">
             <div>
@@ -507,6 +507,7 @@
 </template>
 
 <script setup>
+import '../../styles/fonts/xiaolai/faces.css'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import FloatingWindow from '../../components/platform/FloatingWindow.vue'
@@ -1289,6 +1290,7 @@ usePageMeta({
   white-space: nowrap;
 }
 .focus-immersive-capsule strong {
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: 0.04em;

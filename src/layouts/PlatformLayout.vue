@@ -39,6 +39,7 @@
 </template>
 
 <script setup>
+import '../styles/fonts/xiaolai/faces.css'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import PlatformNav from '../components/PlatformNav.vue'
@@ -139,6 +140,10 @@ const backdropStyle = computed(() => {
   isolation: isolate;
   flex: 1;
   padding: clamp(1.25rem, 3vw, 2rem) 0 2.5rem;
+}
+
+.platform-main > :deep(.container) {
+  max-width: 100%;
 }
 
 .platform-main::before {

@@ -45,6 +45,7 @@
 </template>
 
 <script setup>
+import '../styles/fonts/xiaolai/faces.css'
 import { ref } from 'vue'
 import { onNavHover } from '../composables/useLinkPrefetch'
 import { getInitialDarkState, toggleTheme } from '../utils/theme'
@@ -64,9 +65,6 @@ function closeMenu() {
   toggle.value?.focus()
 }
 </script>
-
-<!-- 所有博客页面共享此导航，字体样式随博客路由加载。 -->
-<style src="../styles/fonts/xiaolai/faces.css"></style>
 
 <style scoped>
 .topbar {

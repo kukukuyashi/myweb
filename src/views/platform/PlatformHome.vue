@@ -283,7 +283,7 @@
     </div>
 
     <Teleport to="body">
-      <div v-if="lightboxIndex >= 0" class="ba-lightbox" @click.self="closeLightbox">
+      <div v-if="lightboxIndex >= 0" class="ba-lightbox public-typography" @click.self="closeLightbox">
         <button type="button" class="lb-close" aria-label="关闭" @click="closeLightbox">✕</button>
         <button type="button" class="lb-nav lb-prev" aria-label="上一张" @click.stop="shiftLightbox(-1)">‹</button>
         <figure class="lb-figure">

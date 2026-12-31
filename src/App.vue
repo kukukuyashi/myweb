@@ -1,10 +1,10 @@
 <template>
   <div v-if="showBlogBackdrop" class="blog-backdrop" :style="blogBackdropStyle" aria-hidden="true"></div>
   <PageRails v-if="showBlogBackdrop" />
-  <PlatformRails v-if="!isAdminRoute && isPlatformRoute" />
+  <PlatformRails v-if="!isAdminRoute && isPlatformRoute" class="public-typography" />
   <div
     class="route-stage"
-    :class="{ 'route-stage--admin': isAdminRoute, 'route-stage--blog': isBlogRoute }"
+    :class="{ 'route-stage--admin': isAdminRoute, 'public-typography': isPublicRoute }"
   >
     <router-view v-slot="{ Component, route }">
       <transition :name="transitionName">
@@ -20,7 +20,7 @@
     aria-hidden="true"
     style="position:fixed;width:0;height:0;opacity:0;pointer-events:none"
   />
-  <MusicPlayer v-if="showMusicPlayer" />
+  <MusicPlayer v-if="showMusicPlayer" :class="{ 'public-typography': isPublicRoute }" />
 </template>
 
 <script setup>
@@ -46,7 +46,10 @@ const route = useRoute()
 const musicStore = useMusicStore()
 const isAdminRoute = computed(() => route.name === 'NotesAdmin')
 const isPlatformRoute = computed(() => route.path.startsWith('/app'))
-const isBlogRoute = computed(() => !isPlatformRoute.value && !route.path.startsWith('/admin'))
+// 排除管理台的全部子路由，包括登录入口。
+const isPublicRoute = computed(() =>
+  route.matched.length > 0 && !route.matched.some(record => record.path === '/admin')
+)
 const isAuthRoute = computed(() => route.name === 'Login' || route.name === 'Register')
 
 /* 博客区移动端毛玻璃背景（与主站同款爱莉图，仅 CSS 在 ≤768px 显示） */
@@ -146,13 +149,13 @@ const { transitionName } = useRouteTransition(router)
   min-height: calc(100vh - var(--topbar-height));
 }
 
-.route-stage--blog {
+.public-typography {
   --sans: 'Xiaolai', 'IBM Plex Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', 'Xiaolai', ui-monospace, Consolas, monospace;
   font-family: var(--sans);
 }
 
-.route-stage--blog :where(button, input, select, textarea) {
+.public-typography :where(button, input, select, textarea) {
   font-family: inherit;
 }
 
