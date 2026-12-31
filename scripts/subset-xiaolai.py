@@ -1,7 +1,7 @@
 """Build Xiaolai web fonts manually, independent of the Vite build.
 
 Install fonttools and brotli. Pass a Xiaolai Regular TTF and, optionally, a
-published catalog and a directory of HTML files to prioritize their characters.
+published catalog, article directory and public platform text to prioritize their characters.
 Only Unicode ranges and font data are emitted. No articles are copied.
 
 python scripts/subset-xiaolai.py font.ttf --catalog catalog.json --articles path/to/html
@@ -66,6 +66,7 @@ def main():
     parser.add_argument("font", type=Path)
     parser.add_argument("--catalog", type=Path, default=ROOT / "public/data/posts.json")
     parser.add_argument("--articles", type=Path, default=ROOT / "Content")
+    parser.add_argument("--platform-text", type=Path, help="UTF-8 text or character list from the public platform")
     args = parser.parse_args()
 
     with TTFont(args.font) as source:
@@ -90,6 +91,8 @@ def main():
 
     # 主站和自习室复用博客字包，只给额外字符生成独立分片。
     platform = set()
+    if args.platform_text:
+        platform.update(map(ord, args.platform_text.read_text(encoding="utf-8-sig")))
     for pattern in (
         "src/layouts/PlatformLayout.vue", "src/components/Platform*.vue",
         "src/components/platform/*.vue", "src/views/platform/*.vue", "src/views/auth/*.vue",
