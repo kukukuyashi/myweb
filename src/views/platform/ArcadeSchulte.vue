@@ -1,15 +1,7 @@
 <template>
-  <div class="arcade-page platform-page container layout-single">
-    <router-link to="/app/arcade" class="arcade-back">← 返回游戏厅</router-link>
-    <header class="arcade-hero platform-panel ink-panel">
-      <p class="platform-coord">ARCADE · SCHULTE · FOCUS</p>
-      <h1 class="arcade-title">奇怪的游戏厅</h1>
-      <p class="arcade-lead">
-        舒尔特方格 —— 按 <strong>1 → {{ size * size }}</strong> 的顺序，尽可能快地依次点击。
-        经典的注意力与视觉搜索小训练。
-      </p>
-    </header>
-
+  <PlatformPageShell class="arcade-page" title="舒尔特方格"
+    back-to="/app/arcade" back-label="游戏厅"
+    lead="从 1 开始，按从小到大的顺序点完方格里的数字。">
     <section class="arcade-body platform-panel ink-panel">
       <div class="arcade-toolbar">
         <div class="arcade-sizes">
@@ -86,10 +78,11 @@
 
       <p class="arcade-hint">小提示：视线尽量固定在方格中央，用余光去搜索下一个数字。</p>
     </section>
-  </div>
+  </PlatformPageShell>
 </template>
 
 <script setup>
+import PlatformPageShell from '../../components/platform/PlatformPageShell.vue'
 import { ref, computed, onUnmounted } from 'vue'
 
 const sizeOptions = [3, 4, 5, 6]
@@ -219,45 +212,6 @@ onUnmounted(stopTimer)
 </script>
 
 <style scoped>
-.arcade-back {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  text-decoration: none;
-  margin-bottom: 0.85rem;
-  transition: color 0.15s;
-}
-
-.arcade-back:hover {
-  color: var(--orange);
-}
-
-.arcade-hero {
-  text-align: left;
-}
-
-.arcade-title {
-  font-family: var(--mono);
-  font-size: clamp(1.5rem, 4vw, 2.1rem);
-  margin: 0.35rem 0 0.5rem;
-}
-
-.arcade-lead {
-  color: var(--text-muted);
-  line-height: 1.7;
-  margin: 0;
-  max-width: 46rem;
-}
-
-.arcade-lead strong {
-  color: var(--orange);
-}
-
-.arcade-body {
-  margin-top: 1rem;
-}
-
 .arcade-toolbar {
   display: flex;
   flex-wrap: wrap;

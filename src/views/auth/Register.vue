@@ -1,17 +1,9 @@
 <template>
   <AuthShell
-    title="创建 CYINC 账户"
-    subtitle="填写以下信息完成注册，验证码将发送到邮箱"
-    brand-title="加入 CYINC 社区"
-    brand-copy="注册后可听音乐室、记录专注、在留言板打个招呼 — 与博客账号通用。"
-    :panel-image="authVisual.panel"
-    :backdrop-image="authVisual.backdrop"
-    :stats="[
-      { value: '邮箱', label: '验证码注册' },
-      { value: '9+', label: '位安全密码' },
-      { value: 'JWT', label: '会话登录' },
-    ]"
-    footer-note="© CYINC · 用爱发电，为爱而生"
+    title="创建账号"
+    subtitle="用邮箱注册，主站和博客共用一个账号。"
+    image="img/pomo-anime-poster.webp"
+    caption="很高兴在这里遇见你。"
   >
     <form class="auth-form" @submit.prevent="handleRegister">
       <label class="auth-field">
@@ -86,7 +78,7 @@
             :aria-label="showPassword ? '隐藏密码' : '显示密码'"
             @click="showPassword = !showPassword"
           >
-            {{ showPassword ? '🙈' : '👁' }}
+            {{ showPassword ? '隐藏' : '显示' }}
           </button>
         </div>
       </label>
@@ -123,9 +115,7 @@ import { computed, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AuthShell from './AuthShell.vue'
 import { platformRegister, sendEmailVerificationCode } from '../../api/platform.js'
-import { getAuthVisuals } from '../../data/authGallery.js'
 
-const authVisual = getAuthVisuals()
 const router = useRouter()
 const loading = ref(false)
 const codeSending = ref(false)

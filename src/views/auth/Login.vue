@@ -1,13 +1,9 @@
 <template>
   <AuthShell
-    title="开启 CYINC 之旅"
-    subtitle="登录您的账号，探索主站功能"
-    brand-title="欢迎回来"
-    brand-copy="登录后可管理资料、发布 Markdown 文章、在留言板发言，并同步番茄钟专注记录。"
-    :panel-image="authVisual.panel"
-    :backdrop-image="authVisual.backdrop"
-    :stats="authDefaultStats"
-    footer-note="© CYINC · 用爱发电，与博客账号通用"
+    title="欢迎回来"
+    subtitle="登录后，继续写文章，看看最近的专注记录。"
+    image="img/pomo-programming-poster.webp"
+    caption="靠窗的座位给你留着。"
   >
     <form class="auth-form" @submit.prevent="handleLogin">
       <label class="auth-field">
@@ -39,7 +35,7 @@
             :aria-label="showPassword ? '隐藏密码' : '显示密码'"
             @click="showPassword = !showPassword"
           >
-            {{ showPassword ? '🙈' : '👁' }}
+            {{ showPassword ? '隐藏' : '显示' }}
           </button>
         </div>
       </label>
@@ -72,10 +68,8 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthShell from './AuthShell.vue'
 import { platformLogin } from '../../api/platform.js'
-import { authDefaultStats, getAuthVisuals } from '../../data/authGallery.js'
 
 const REMEMBER_KEY = 'cyinc_remember_username'
-const authVisual = getAuthVisuals()
 
 const route = useRoute()
 const router = useRouter()

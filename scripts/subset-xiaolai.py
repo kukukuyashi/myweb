@@ -94,7 +94,7 @@ def main():
     if args.platform_text:
         platform.update(map(ord, args.platform_text.read_text(encoding="utf-8-sig")))
     for pattern in (
-        "src/layouts/PlatformLayout.vue", "src/components/Platform*.vue",
+        "src/layouts/PlatformLayout.vue", "src/components/Platform*.vue", "src/views/Me.vue",
         "src/components/platform/*.vue", "src/views/platform/*.vue", "src/views/auth/*.vue",
         "src/data/platformBaGallery.js", "src/data/musicTracks.js", "src/data/pomoAcg.js",
     ):

@@ -1,15 +1,14 @@
-﻿<template>
+<template>
   <div class="chat-room-page">
     <PlatformPageShell
-      coord="CHAT · 聊天室"
-      title="自习室聊天室"
-      lead="全站同学一起专注、灌水、发疯的地方。发言留痕，违规会被请出。"
+      title="聊天室"
+      lead="休息一会儿，和大家打个招呼吧。"
     >
       <template #actions>
         <span class="chat-status" :class="{ 'is-on': socketReady, 'is-err': !!chatError }">
           <span class="chat-status__dot" />
           <span class="chat-status__label">
-            {{ chatError ? chatError : (socketReady ? `LIVE · ${onlineCount} 人在聊` : `OFFLINE · ${onlineCount} 人在聊`) }}
+            {{ chatError ? chatError : (socketReady ? `${onlineCount} 人在线` : '连接中…') }}
           </span>
         </span>
       </template>
@@ -63,7 +62,7 @@
               class="chat-input__field"
               type="text"
               maxlength="500"
-              :placeholder="canSend ? '说点什么…  (Enter 发送 / Shift+Enter 换行)' : '登录后即可发言'"
+              :placeholder="canSend ? '说点什么…' : '登录后即可发言'"
               :disabled="!canSend"
               @keydown.enter.exact.prevent="onSend"
             />

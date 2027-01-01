@@ -1,7 +1,7 @@
 <template>
   <div v-if="showBlogBackdrop" class="blog-backdrop" :style="blogBackdropStyle" aria-hidden="true"></div>
   <PageRails v-if="showBlogBackdrop" />
-  <PlatformRails v-if="isPlatformRoute && route.name !== 'PlatformHome'" class="public-typography" />
+  <PlatformRails v-if="route.name === 'FocusSpace'" class="public-typography" />
   <div
     class="route-stage"
     :class="{ 'route-stage--admin': isAdminRoute, 'public-typography': isPublicRoute }"
@@ -50,19 +50,16 @@ const isPlatformRoute = computed(() => route.path.startsWith('/app'))
 const isPublicRoute = computed(() =>
   route.matched.length > 0 && !route.matched.some(record => record.path === '/admin')
 )
-const isAuthRoute = computed(() => route.name === 'Login' || route.name === 'Register')
 
 /* 博客区移动端毛玻璃背景（与主站同款爱莉图，仅 CSS 在 ≤768px 显示） */
 const blogBackdropUrl = imgUrl(PLATFORM_POST_INK_IMAGE)
 const showBlogBackdrop = computed(() => route.name && !isAdminRoute.value && !isPlatformRoute.value && route.name !== 'Home')
 const blogBackdropStyle = computed(() => (blogBackdropUrl ? { backgroundImage: `url("${blogBackdropUrl}")` } : {}))
 
-/** 主站除音乐室外不挂底栏播放器，避免挡住侧边栏主题切换 */
-const showMusicPlayer = computed(() => {
-  if (!musicStore.currentSong || isAdminRoute.value || isAuthRoute.value) return false
-  if (isPlatformRoute.value && route.name !== 'PlatformMusic') return false
-  return true
-})
+/** 主站已有唱片播放器和导航栏控制，不重复显示博客底栏。 */
+const showMusicPlayer = computed(() =>
+  !!musicStore.currentSong && !isAdminRoute.value && !isPlatformRoute.value
+)
 
 useGridSpotlight(() => route.name !== 'Home')
 useKonamiCheat()

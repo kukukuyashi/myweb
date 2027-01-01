@@ -1,17 +1,9 @@
 <template>
   <AuthShell
-    title="重置密码"
-    subtitle="通过邮箱验证码重置你的账号密码"
-    brand-title="找回账号"
-    brand-copy="我们会向注册邮箱发送一个 6 位验证码，验证通过后即可设置新密码。"
-    :panel-image="authVisual.panel"
-    :backdrop-image="authVisual.backdrop"
-    :stats="[
-      { value: '邮箱', label: '验证码验证' },
-      { value: '9+', label: '位安全密码' },
-      { value: '一次', label: '即发即用' },
-    ]"
-    footer-note="© CYINC · 用爱发电，与博客账号通用"
+    title="找回密码"
+    subtitle="输入注册邮箱，通过验证码设置新密码。"
+    image="img/pomo-focus-poster.webp"
+    caption="慢慢来，笔记还在。"
   >
     <form class="auth-form" @submit.prevent="handleReset">
       <label class="auth-field">
@@ -70,7 +62,7 @@
             :aria-label="showPassword ? '隐藏密码' : '显示密码'"
             @click="showPassword = !showPassword"
           >
-            {{ showPassword ? '🙈' : '👁' }}
+            {{ showPassword ? '隐藏' : '显示' }}
           </button>
         </div>
       </label>
@@ -95,9 +87,7 @@ import { onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AuthShell from './AuthShell.vue'
 import { sendPasswordResetCode, resetPassword } from '../../api/platform.js'
-import { getAuthVisuals } from '../../data/authGallery.js'
 
-const authVisual = getAuthVisuals()
 const router = useRouter()
 const loading = ref(false)
 const codeSending = ref(false)

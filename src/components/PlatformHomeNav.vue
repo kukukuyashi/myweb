@@ -7,7 +7,8 @@
         </svg>CYINC
       </router-link>
       <nav id="home-nav" aria-label="主站导航" :class="{ expanded: panel === 'menu' }" @click="panel = ''">
-        <router-link v-for="link in links" :key="link.to" :to="link.to">{{ link.label }}</router-link>
+        <router-link v-for="link in links" :key="link.to" :to="link.to"
+          :class="{ selected: link.to === '/app/arcade' && route.path.startsWith('/app/arcade/') }">{{ link.label }}</router-link>
         <router-link v-if="signedIn" to="/app/chat">聊天室</router-link>
         <router-link v-else class="mobile-only" to="/app/register">注册</router-link>
         <router-link class="mobile-only" :to="signedIn ? '/app/me' : '/app/login'">
@@ -16,6 +17,8 @@
         <button class="mobile-only" type="button" @click.stop="toggle('appearance', $event)">外观设置</button>
       </nav>
       <div class="utilities">
+        <button v-if="showPlayer" type="button" aria-label="播放控制" :aria-expanded="panel === 'player'"
+          @click="toggle('player', $event)">♫</button>
         <router-link to="/" class="blog">技术博客 ↗</router-link>
         <router-link class="desktop-only" :to="signedIn ? '/app/me' : '/app/login'">
           {{ signedIn ? '个人中心' : '登录' }} <span v-if="unread" class="badge">{{ badge }}</span>
@@ -29,6 +32,9 @@
           @click="panel ? dismiss() : toggle('menu', $event)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="panel ? 'M5 5l14 14M5 19L19 5' : 'M3 6h18M3 12h18M3 18h18'"/></svg>
         </button>
+      </div>
+      <div v-if="panel === 'player'" class="settings player">
+        <SidebarMusicPanel @navigate="dismiss" />
       </div>
       <section v-if="panel === 'appearance'" id="home-settings" class="settings" aria-label="外观设置">
         <div class="themes">
@@ -45,10 +51,16 @@
 
 <script setup>
 import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
+import { useMusicStore } from '../store'
+import SidebarMusicPanel from './SidebarMusicPanel.vue'
 import PlatformBackdropControls from './PlatformBackdropControls.vue'
 import { applyTheme, initTheme } from '../utils/theme'
 
 const props = defineProps({ signedIn: Boolean, unread: { type: Number, default: 0 } })
+const route = useRoute()
+const music = useMusicStore()
+const showPlayer = computed(() => music.currentSong && !['PlatformHome', 'PlatformMusic'].includes(route.name))
 const badge = computed(() => props.unread > 99 ? '99+' : props.unread)
 const links = [
   { to: '/app', label: '主页' },
@@ -86,7 +98,8 @@ async function toggle(name, event) {
   opener = panel.value === 'menu' ? menuToggle.value : event.currentTarget
   panel.value = name
   await nextTick()
-  header.value?.querySelector(name === 'menu' ? 'nav a' : '.themes button[aria-pressed="true"]')?.focus({ preventScroll: true })
+  const first = { menu: 'nav a', appearance: '.themes button[aria-pressed="true"]', player: '.player a' }
+  header.value?.querySelector(first[name])?.focus({ preventScroll: true })
 }
 
 function dismiss() {
@@ -122,10 +135,10 @@ nav, .utilities { gap: clamp(1rem, 2.65vw, 2.25rem); height: 100%; }
 nav a { height: 100%; position: relative; }
 .utilities { margin-left: auto; gap: clamp(1rem, 2.25vw, 2rem); }
 .blog::after { content: ''; margin-left: 2vw; border-right: 1px solid #77706a; height: 1em; }
-.home-bar a:hover, .home-bar button:hover, .home-bar nav [aria-current] { color: #ffac70; }
-nav [aria-current]::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: #f27222; }
+.home-bar a:hover, .home-bar button:hover, .home-bar nav :is([aria-current], .selected), .utilities [aria-current] { color: #ffac70; }
+nav :is([aria-current], .selected)::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: #f27222; }
 .badge { background: #c04407; color: #fff; margin-left: .25em; border-radius: 10px; padding: .1em .3em; font-size: .8em; }
-.settings { position: absolute; top: 100%; right: 0; width: min(19rem, 100%); padding: 1.2rem; z-index: 3; background: var(--photo); color: var(--ink); border: 1px solid var(--rule); box-shadow: 0 9px 24px #10101220; }
+.settings { position: absolute; top: 100%; right: 0; width: min(19rem, 100%); max-height: calc(100dvh - 70px); overflow: auto; padding: 1.2rem; z-index: 3; background: var(--photo); color: var(--ink); border: 1px solid var(--rule); box-shadow: 0 9px 24px #10101220; }
 .themes { display: flex; gap: .5em; font-size: 1rem; }
 .themes button { flex: 1; padding: 0 .5em; justify-content: center; }
 .themes button[aria-pressed=true], .themes button:hover { background: var(--ink); color: var(--paper); }
@@ -133,12 +146,14 @@ nav [aria-current]::after { content: ''; position: absolute; inset: auto 0 0; he
 .settings :deep(.sidebar-switch), .settings :deep(.sidebar-slider-label) { font: 1rem var(--sans); color: var(--ink); }
 .settings :deep(.sidebar-slider) { gap: .6rem; padding-bottom: .7rem; }
 .home-bar .mobile-only { display: none; }
-@media (max-width: 960px) {
-  .bar-inner { gap: 1rem; height: 54px; }
-  nav, .home-bar .desktop-only, .blog::after, nav [aria-current]::after { display: none; }
+.player :deep(.sidebar-music) { border: 0; padding: 0; background: transparent; }
+@media (max-width: 1040px) {
+  .bar-inner { gap: .6rem; height: 54px; }
+  nav, .home-bar .desktop-only, .blog::after, nav :is([aria-current], .selected)::after { display: none; }
   .home-bar .mobile-only { display: flex; }
+  .utilities { gap: 1rem; }
   .utilities .mobile-only { width: 44px; justify-content: center; }
-  nav.expanded { position: absolute; inset: 100% 0 auto; display: grid; grid-template-columns: 1fr 1fr; height: auto; background: #1d1c1c; padding: .6rem 1rem 1rem; gap: .2rem 1rem; box-shadow: 0 9px 24px #10101233; }
+  nav.expanded { max-height: calc(100dvh - 54px); overflow-y: auto; position: absolute; inset: 100% 0 auto; display: grid; grid-template-columns: 1fr 1fr; height: auto; background: #1d1c1c; padding: .6rem 1rem 1rem; gap: .2rem 1rem; box-shadow: 0 9px 24px #10101233; }
   nav.expanded a, nav.expanded button { justify-content: center; }
 }
 </style>

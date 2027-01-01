@@ -1,16 +1,11 @@
 <template>
   <PlatformPageShell
-    coord="ACCOUNT · ME"
     title="个人中心"
-    :lead="token ? '资料、文章与专注时间线 — 你的主站控制台。' : '登录后管理头像、Markdown 文章与番茄钟记录。'"
-    :ink-image="PLATFORM_ME_INK_IMAGE"
-    :ink-position="PLATFORM_ME_INK_POSITION"
-    :ink-r-end="114"
+    :lead="token ? '在这里整理文章，回顾每一次专注。' : '登录后可以编辑资料、写文章，也可以查看自己的专注记录。'"
   >
     <section v-if="!token" class="platform-panel ink-panel me-guest">
-      <p class="platform-coord">GUEST · READ ONLY</p>
-      <h2 class="me-guest-title">尚未登录</h2>
-      <p class="muted">登录后可编辑资料、发布文章，并查看专注时间线。</p>
+      <img :src="imgUrl('img/xiaoqing.thumb.webp')" alt="" width="86" height="86">
+      <h2 class="me-guest-title">欢迎回来</h2>
       <div class="me-auth-actions">
         <router-link to="/app/login?redirect=/app/me" class="platform-btn-primary">登录</router-link>
         <router-link to="/app/register" class="platform-btn-ghost">注册新账号</router-link>
@@ -260,7 +255,7 @@ import { useRoute, useRouter } from 'vue-router'
 import PlatformPageShell from '../components/platform/PlatformPageShell.vue'
 import AvatarFrame from '../components/AvatarFrame.vue'
 import LevelBadge from '../components/LevelBadge.vue'
-import { PLATFORM_ME_INK_IMAGE, PLATFORM_ME_INK_POSITION } from '../data/inkTheme.js'
+import { imgUrl } from '../data/profile.js'
 import { usePageMeta } from '../composables/usePageMeta'
 import {
   fetchNotifications,
@@ -614,6 +609,9 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.me-guest { text-align: center; }
+.me-guest img { border-radius: 50%; margin: 1rem 0; }
+.me-guest .me-auth-actions { justify-content: center; margin-bottom: 1rem; }
 .me-guest-title {
   margin: 0 0 0.5rem;
   font-size: 1.35rem;
@@ -621,7 +619,7 @@ onUnmounted(() => {
 
 .me-grid {
   display: grid;
-  grid-template-columns: minmax(200px, 240px) 1fr;
+  grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
   gap: 1.25rem;
 }
 
@@ -633,6 +631,7 @@ onUnmounted(() => {
 }
 
 .user-card {
+  overflow-wrap: anywhere;
   text-align: center;
   height: fit-content;
 }

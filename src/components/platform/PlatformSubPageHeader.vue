@@ -1,5 +1,6 @@
 <template>
-  <InkRevealPanel
+  <header v-if="!image" class="platform-sub-header"><slot /></header>
+  <InkRevealPanel v-else
     tag="header"
     root-class="platform-sub-header ink-panel"
     :image="image"
@@ -16,11 +17,11 @@
 
 <script setup>
 import InkRevealPanel from '../InkRevealPanel.vue'
-import { PLATFORM_FORUM_INK_IMAGE, PLATFORM_FORUM_INK_POSITION } from '../../data/inkTheme.js'
+import { PLATFORM_FORUM_INK_POSITION } from '../../data/inkTheme.js'
 
 defineProps({
   coord: { type: String, default: '' },
-  image: { type: String, default: PLATFORM_FORUM_INK_IMAGE },
+  image: { type: String, default: '' },
   position: { type: String, default: PLATFORM_FORUM_INK_POSITION },
   rEnd: { type: Number, default: 112 },
   fadeDirection: { type: String, default: 'left' },

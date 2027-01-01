@@ -3,11 +3,7 @@
     <p v-if="loading" class="muted">加载中…</p>
     <p v-else-if="error" class="error">{{ error }}</p>
     <template v-else-if="post">
-      <PlatformSubPageHeader
-        coord="POST · READ"
-        :image="PLATFORM_POST_INK_IMAGE"
-        :position="PLATFORM_POST_INK_POSITION"
-      >
+      <PlatformSubPageHeader>
         <router-link to="/app/me" class="back">← 个人中心</router-link>
         <h1 class="page-title">{{ post.title }}</h1>
         <p class="meta">
@@ -36,7 +32,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import PlatformSubPageHeader from '../../components/platform/PlatformSubPageHeader.vue'
-import { PLATFORM_POST_INK_IMAGE, PLATFORM_POST_INK_POSITION } from '../../data/inkTheme.js'
 import { usePageMeta } from '../../composables/usePageMeta'
 import MarkdownBody from '../../components/MarkdownBody.vue'
 import { fetchPost, fetchProfile, getPlatformToken, resolveMediaUrl } from '../../api/platform.js'

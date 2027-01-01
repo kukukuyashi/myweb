@@ -1,15 +1,7 @@
 <template>
-  <div class="arcade-page platform-page container layout-single">
-    <router-link to="/app/arcade" class="arcade-back">← 返回游戏厅</router-link>
-    <header class="arcade-hero platform-panel ink-panel">
-      <p class="platform-coord">ARCADE · SIZE · CONGRUITY</p>
-      <h1 class="arcade-title">数值·字号冲突</h1>
-      <p class="arcade-lead">
-        两个数字，请一直选<strong>数值更大</strong>的那个。但字号常常故意反着来 ——
-        数值大的字偏小、数值小的字偏大，大脑会被视觉大小带偏。
-      </p>
-    </header>
-
+  <PlatformPageShell class="arcade-page" title="数值与字号"
+    back-to="/app/arcade" back-label="游戏厅"
+    lead="选出数值更大的那个数字，小心字号会骗你。">
     <section class="arcade-body platform-panel ink-panel">
       <div class="arcade-toolbar">
         <div class="arcade-stats">
@@ -69,10 +61,11 @@
 
       <p class="arcade-hint">数值-字号一致时最好答；冲突时你会明显慢一拍，这就是「尺寸一致性效应」。</p>
     </section>
-  </div>
+  </PlatformPageShell>
 </template>
 
 <script setup>
+import PlatformPageShell from '../../components/platform/PlatformPageShell.vue'
 import { ref, computed, onUnmounted } from 'vue'
 
 const totalRounds = 20
@@ -176,33 +169,6 @@ onUnmounted(() => { playing.value = false })
 </script>
 
 <style scoped>
-.arcade-back {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  text-decoration: none;
-  margin-bottom: 0.85rem;
-  transition: color 0.15s;
-}
-.arcade-back:hover { color: var(--orange); }
-
-.arcade-hero { text-align: left; }
-.arcade-title {
-  font-family: var(--mono);
-  font-size: clamp(1.5rem, 4vw, 2.1rem);
-  margin: 0.35rem 0 0.5rem;
-}
-.arcade-lead {
-  color: var(--text-muted);
-  line-height: 1.7;
-  margin: 0;
-  max-width: 46rem;
-}
-.arcade-lead strong { color: var(--orange); }
-
-.arcade-body { margin-top: 1rem; }
-
 .arcade-toolbar {
   display: flex;
   flex-wrap: wrap;

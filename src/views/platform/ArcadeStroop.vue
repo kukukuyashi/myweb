@@ -1,15 +1,7 @@
 <template>
-  <div class="arcade-page platform-page container layout-single">
-    <router-link to="/app/arcade" class="arcade-back">← 返回游戏厅</router-link>
-    <header class="arcade-hero platform-panel ink-panel">
-      <p class="platform-coord">ARCADE · STROOP · CONFLICT</p>
-      <h1 class="arcade-title">斯特鲁普测试</h1>
-      <p class="arcade-lead">
-        屏幕上的字有它的<strong>意思</strong>，也有它的<strong>颜色</strong>。请一直选
-        <strong>字的实际颜色</strong>，别被字义带偏 —— 这就是著名的「斯特鲁普效应」。
-      </p>
-    </header>
-
+  <PlatformPageShell class="arcade-page" title="斯特鲁普测试"
+    back-to="/app/arcade" back-label="游戏厅"
+    lead="看清字的颜色，再选出对应的色块。小心字义带来的干扰。">
     <section class="arcade-body platform-panel ink-panel">
       <div class="arcade-toolbar">
         <div class="arcade-stats">
@@ -81,10 +73,11 @@
 
       <p class="arcade-hint">越快越准越好。反应时间只统计答对的轮次。</p>
     </section>
-  </div>
+  </PlatformPageShell>
 </template>
 
 <script setup>
+import PlatformPageShell from '../../components/platform/PlatformPageShell.vue'
 import { ref, computed, onUnmounted } from 'vue'
 
 const colorSet = [
@@ -186,37 +179,6 @@ onUnmounted(() => { playing.value = false })
 </script>
 
 <style scoped>
-.arcade-back {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  text-decoration: none;
-  margin-bottom: 0.85rem;
-  transition: color 0.15s;
-}
-
-.arcade-back:hover { color: var(--orange); }
-
-.arcade-hero { text-align: left; }
-
-.arcade-title {
-  font-family: var(--mono);
-  font-size: clamp(1.5rem, 4vw, 2.1rem);
-  margin: 0.35rem 0 0.5rem;
-}
-
-.arcade-lead {
-  color: var(--text-muted);
-  line-height: 1.7;
-  margin: 0;
-  max-width: 46rem;
-}
-
-.arcade-lead strong { color: var(--orange); }
-
-.arcade-body { margin-top: 1rem; }
-
 .arcade-toolbar {
   display: flex;
   flex-wrap: wrap;

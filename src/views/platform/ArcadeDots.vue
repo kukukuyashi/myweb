@@ -1,15 +1,7 @@
 <template>
-  <div class="arcade-page platform-page container layout-single">
-    <router-link to="/app/arcade" class="arcade-back">← 返回游戏厅</router-link>
-    <header class="arcade-hero platform-panel ink-panel">
-      <p class="platform-coord">ARCADE · SEQUENCE · MEMORY</p>
-      <h1 class="arcade-title">点位序列记忆</h1>
-      <p class="arcade-lead">
-        方格会<strong>按顺序</strong>一个个亮起，记住它们的先后，再依样点出来。
-        每过一关，序列就加长一位 —— 看你能记到第几关。
-      </p>
-    </header>
-
+  <PlatformPageShell class="arcade-page" title="点位序列记忆"
+    back-to="/app/arcade" back-label="游戏厅"
+    lead="记住格子亮起的顺序，再依次点出来。每过一关，序列就增加一位。">
     <section class="arcade-body platform-panel ink-panel">
       <div class="arcade-toolbar">
         <div class="arcade-stats">
@@ -67,10 +59,11 @@
 
       <p class="arcade-hint">小提示：把序列想成一条路径或一个形状，比死记位置更好记。</p>
     </section>
-  </div>
+  </PlatformPageShell>
 </template>
 
 <script setup>
+import PlatformPageShell from '../../components/platform/PlatformPageShell.vue'
 import { ref, computed, onUnmounted } from 'vue'
 
 const gridSize = 3
@@ -174,33 +167,6 @@ onUnmounted(clearTimers)
 </script>
 
 <style scoped>
-.arcade-back {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  text-decoration: none;
-  margin-bottom: 0.85rem;
-  transition: color 0.15s;
-}
-.arcade-back:hover { color: var(--orange); }
-
-.arcade-hero { text-align: left; }
-.arcade-title {
-  font-family: var(--mono);
-  font-size: clamp(1.5rem, 4vw, 2.1rem);
-  margin: 0.35rem 0 0.5rem;
-}
-.arcade-lead {
-  color: var(--text-muted);
-  line-height: 1.7;
-  margin: 0;
-  max-width: 46rem;
-}
-.arcade-lead strong { color: var(--orange); }
-
-.arcade-body { margin-top: 1rem; }
-
 .arcade-toolbar {
   display: flex;
   flex-wrap: wrap;
