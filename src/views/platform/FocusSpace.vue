@@ -34,7 +34,7 @@
           class="focus-presence"
           :title="`当前 ${onlineCount} 人在线${adminOnline ? '，站长也在' : ''} · 点击打开月读聊天`"
           aria-label="在线状态，点击打开聊天室"
-          @click="chatWindowOpen = true"
+          @click="openChat"
         >
           <i class="focus-presence__dot" :class="{ live: onlineCount > 0 }" aria-hidden="true"></i>
           <span>{{ onlineCount }} 在线</span>
@@ -57,7 +57,7 @@
           :class="{ active: chatWindowOpen }"
           :aria-label="chatWindowOpen ? '关闭月读聊天窗口' : '打开月读聊天窗口'"
           :title="chatWindowOpen ? '关闭月读聊天窗口' : '打开月读聊天窗口'"
-          @click="chatWindowOpen = !chatWindowOpen"
+          @click="toggleChatWindow"
         >
           <span aria-hidden="true">💬</span>
         </button>
@@ -76,7 +76,7 @@
           :class="{ active: musicWindowOpen }"
           :aria-label="musicWindowOpen ? '关闭音乐面板' : '打开音乐面板'"
           :title="musicWindowOpen ? '关闭音乐面板' : '音乐面板'"
-          @click="musicWindowOpen = !musicWindowOpen"
+          @click="toggleMusicWindow"
         >
           <span aria-hidden="true">{{ musicStore.isPlaying ? '⏸' : '♪' }}</span>
         </button>
@@ -146,59 +146,60 @@
         </div>
       </section>
 
-      <FloatingWindow
-        v-if="rhythmWindowOpen"
-        class="focus-rhythm-window"
-        eyebrow="POMODORO RHYTHM"
-        title="专注节奏"
-        @close="rhythmWindowOpen = false"
-      >
-        <div class="focus-rhythm">
-          <div class="focus-rhythm__summary">
-            <span>当前</span>
-            <strong>{{ currentModeLabel }}</strong>
-            <small>第 {{ currentCycle }} 轮</small>
-          </div>
-          <div class="focus-modes" role="tablist" aria-label="专注节奏">
-          <button
-            v-for="mode in modes"
-            :key="mode.key"
-            type="button"
-            :class="{ active: currentMode === mode.key }"
-            @click="selectMode(mode.key)"
-          >
-            {{ mode.label }}
-            <small>{{ settings[mode.key] }} 分钟</small>
-          </button>
-          </div>
+      <div v-if="rhythmWindowOpen || chatWindowOpen" class="focus-dock">
+        <FloatingWindow
+          v-if="rhythmWindowOpen"
+          class="focus-rhythm-window"
+          eyebrow="POMODORO RHYTHM"
+          title="专注节奏"
+          @close="rhythmWindowOpen = false"
+        >
+          <div class="focus-rhythm">
+            <div class="focus-rhythm__summary">
+              <span>当前</span>
+              <strong>{{ currentModeLabel }}</strong>
+              <small>第 {{ currentCycle }} 轮</small>
+            </div>
+            <div class="focus-modes" role="tablist" aria-label="专注节奏">
+              <button
+                v-for="mode in modes"
+                :key="mode.key"
+                type="button"
+                :class="{ active: currentMode === mode.key }"
+                @click="selectMode(mode.key)"
+              >
+                {{ mode.label }}
+                <small>{{ settings[mode.key] }} 分钟</small>
+              </button>
+            </div>
 
-          <div class="focus-task">
-            <input
-              v-model="taskLabel"
-              maxlength="60"
-              placeholder="这一轮要专注的一件事"
-              aria-label="当前专注任务"
-              @focus="taskFocused = true"
-              @blur="taskFocused = false"
-            >
-            <p>{{ message }}</p>
+            <div class="focus-task">
+              <input
+                v-model="taskLabel"
+                maxlength="60"
+                placeholder="这一轮要专注的一件事"
+                aria-label="当前专注任务"
+                @focus="taskFocused = true"
+                @blur="taskFocused = false"
+              >
+              <p>{{ message }}</p>
+            </div>
           </div>
-        </div>
-      </FloatingWindow>
+        </FloatingWindow>
 
-      <FloatingWindow
-        v-if="chatWindowOpen"
-        class="focus-chat-window"
-        eyebrow="CHAT · CONNECTED"
-        title="月读"
-        :width="390"
-        :height="480"
-        :min-width="320"
-        :min-height="320"
-        @close="chatWindowOpen = false"
-      >
-        <StudyRoomChatPanel />
-      </FloatingWindow>
+        <FloatingWindow
+          v-if="chatWindowOpen"
+          class="focus-chat-window"
+          eyebrow="CHAT"
+          title="月读"
+          :height="480"
+          :min-width="320"
+          :min-height="320"
+          @close="chatWindowOpen = false"
+        >
+          <StudyRoomChatPanel v-model:draft="chatDraft" />
+        </FloatingWindow>
+      </div>
 
       <FloatingWindow
         v-if="musicWindowOpen"
@@ -577,7 +578,29 @@ function onNativeCursorChange() {
 }
 const rhythmWindowOpen = ref(true)
 const chatWindowOpen = ref(false)
+const chatDraft = ref('')
 const musicWindowOpen = ref(false)
+const compactWindows = window.matchMedia('(max-width: 1319px)')
+
+function openChat() {
+  if (compactWindows.matches) musicWindowOpen.value = false
+  chatWindowOpen.value = true
+}
+
+function toggleChatWindow() {
+  if (chatWindowOpen.value) chatWindowOpen.value = false
+  else openChat()
+}
+
+function toggleMusicWindow() {
+  musicWindowOpen.value = !musicWindowOpen.value
+  if (musicWindowOpen.value && compactWindows.matches) chatWindowOpen.value = false
+}
+
+function fitWindows() {
+  if (compactWindows.matches && chatWindowOpen.value) musicWindowOpen.value = false
+}
+
 const newTask = ref('')
 const dailyGoal = ref(8)
 const tasks = ref([])
@@ -954,7 +977,7 @@ function switchBackground(step) {
 function scheduleImmersive() {
   if (immersiveIdleTimer) window.clearTimeout(immersiveIdleTimer)
   immersiveIdleTimer = window.setTimeout(() => {
-    if (isRunning.value && !settingsOpen.value && !musicWindowOpen.value) immersive.value = true
+    if (isRunning.value && !settingsOpen.value && !musicWindowOpen.value && !chatWindowOpen.value) immersive.value = true
   }, 3200)
 }
 
@@ -1102,10 +1125,10 @@ async function loadStats() {
 function handleKeydown(event) {
   wakeImmersive()
   if (event.code === 'Escape') {
-    settingsOpen.value = false
-    chatWindowOpen.value = false
-    rhythmWindowOpen.value = false
-    musicWindowOpen.value = false
+    if (settingsOpen.value) settingsOpen.value = false
+    else if (chatWindowOpen.value) chatWindowOpen.value = false
+    else if (musicWindowOpen.value) musicWindowOpen.value = false
+    else rhythmWindowOpen.value = false
     return
   }
   if (settingsOpen.value) return
@@ -1134,6 +1157,7 @@ watch(isRunning, (running) => {
 })
 
 onMounted(() => {
+  compactWindows.addEventListener('change', fitWindows)
   readStoredState()
   remainingSeconds.value = totalSeconds.value
   syncMusicPlaylist()
@@ -1154,6 +1178,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  compactWindows.removeEventListener('change', fitWindows)
   disposed = true
   if (localTracks.value.length) {
     if (localTracks.value.some(track => track.url === musicStore.currentSong?.src)) {
@@ -1472,7 +1497,6 @@ usePageMeta({
 }
 .focus-shell {
   position: relative;
-  z-index: 1;
   min-height: 100vh;
   display: grid;
   grid-template-columns: 1.15fr 0.85fr;
@@ -1504,10 +1528,31 @@ usePageMeta({
   color: #fff;
   font-size: 0.84rem;
 }
+/* 给两侧切换背景的按钮留出空间。右栏由内容分配高度，聊天列表单独滚动。 */
+.focus-dock {
+  position: fixed;
+  z-index: 16;
+  inset: 5.5rem 82px 1rem auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1rem;
+  width: min(390px, 36vw);
+  pointer-events: none;
+}
+.focus-dock .floating-window {
+  position: relative;
+  width: 100%;
+  max-width: calc(100vw - 98px);
+  pointer-events: auto;
+}
+.focus-room--immersive .focus-dock .floating-window { pointer-events: none; }
+.focus-dock:has(.focus-chat-window) .focus-rhythm-window {
+  max-height: calc(100% - 320px - 1rem);
+}
 .focus-rhythm-window {
-  top: clamp(7rem, 16vh, 9.5rem);
-  right: clamp(1rem, 5vw, 4rem);
-  width: min(360px, calc(100vw - 2rem));
+  flex: none;
+  max-height: 100%;
 }
 .focus-rhythm-window :deep(.floating-window__header) {
   padding: 0.85rem 1rem;
@@ -1546,19 +1591,14 @@ usePageMeta({
   font-family: var(--mono);
 }
 .focus-chat-window {
-  right: 1.1rem;
-  bottom: 1.1rem;
-  width: min(390px, calc(100vw - 2rem));
-  max-width: calc(100vw - 2rem);
-  max-height: min(70vh, 560px);
-}
-.focus-chat-window :deep(.study-chat-panel__list) {
-  height: 100%;
-  min-height: 0;
+  margin-top: auto;
+  min-height: min(320px, 100%);
+  max-height: min(100%, 560px);
 }
 .focus-music-window {
-  left: 1.1rem;
-  bottom: 1.1rem;
+  z-index: 16;
+  left: 82px;
+  bottom: 1rem;
   width: min(340px, calc(100vw - 2rem));
   max-width: calc(100vw - 2rem);
   max-height: min(72vh, 540px);
@@ -1785,7 +1825,8 @@ usePageMeta({
   }
 }
 .focus-modes {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
   padding: 0.25rem;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1823,6 +1864,7 @@ usePageMeta({
   transition: opacity 0.6s ease;
 }
 .focus-ring {
+  display: block;
   width: 100%;
   height: 100%;
   transform: rotate(-90deg);
@@ -2274,67 +2316,88 @@ usePageMeta({
   font-size: 0.63rem;
 }
 .focus-week small { top: calc(100% + 1rem); }
+@media (min-width: 1320px) {
+  .focus-shell:has(.focus-music-window) { grid-template-columns: 1fr; }
+}
+@media (max-width: 1319px) {
+  .focus-shell:has(.focus-music-window) .focus-dock { display: none; }
+  .focus-music-window { left: auto; right: 82px; }
+}
+@media (max-height: 759px), (max-width: 980px) {
+  .focus-dock:has(.focus-chat-window) .focus-rhythm-window { display: none; }
+}
 @media (max-width: 980px) {
+  .focus-room {
+    --toolbar-height: 5rem;
+    --clock-size: min(320px, 34dvh, calc(100vw - 144px));
+  }
+  .focus-topbar { position: relative; height: var(--toolbar-height); }
   .focus-shell {
-    grid-template-columns: 1fr;
-    gap: 1.4rem;
-    align-content: center;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    align-content: start;
+    min-height: calc(100dvh - var(--toolbar-height));
+    padding: .75rem .75rem 1rem;
+    gap: 1rem;
   }
-  .focus-primary {
-    width: 100%;
+  .focus-primary { width: 100%; gap: 1rem; }
+  .focus-timer { width: var(--clock-size); }
+  .focus-time strong { font-size: clamp(2rem, calc(var(--clock-size) * .21), 4.4rem); }
+  .focus-bg-arrow {
+    position: absolute;
+    top: calc(var(--toolbar-height) + .75rem + var(--clock-size) / 2);
   }
-  .focus-timer {
-    width: min(350px, 72vw);
+  .focus-dock, .focus-shell .focus-music-window {
+    position: relative;
+    inset: auto;
+    width: min(440px, 100%);
+    max-width: 100%;
   }
-  .focus-rhythm-window {
-    top: auto;
-    right: 0.75rem;
-    bottom: 0.75rem;
-    width: min(360px, calc(100vw - 1.5rem));
-    max-height: min(58vh, 430px);
+  .focus-dock .floating-window { max-width: 100%; }
+  .focus-shell .focus-music-window { min-width: min(440px, 100%); }
+  .focus-chat-window, .focus-shell .focus-music-window {
+    max-height: max(340px, calc(100dvh - var(--toolbar-height) - var(--clock-size) - 7.5rem));
   }
 }
+@media (max-width: 640px) {
+  .focus-room { --clock-size: min(300px, 30dvh, calc(100vw - 108px)); }
+}
 @media (max-width: 760px) {
-  .focus-phase-status {
-    top: 8rem;
-  }
+  .focus-room { --toolbar-height: 8rem; }
+  .focus-phase-status { top: var(--toolbar-height); }
   .focus-topbar {
     align-items: flex-start;
     flex-direction: column;
+    padding-block: .85rem;
+    gap: .75rem;
   }
   .focus-top-actions {
     width: 100%;
     justify-content: flex-end;
+    gap: clamp(.25rem, 1.6vw, .45rem);
   }
-  .focus-shell {
-    grid-template-columns: 1fr;
-    align-content: start;
-    justify-items: center;
-    min-height: 100vh;
-    padding-top: 8.4rem;
-    overflow-y: auto;
-  }
-  .focus-primary {
-    width: 100%;
-  }
-  .focus-timer {
-    width: min(340px, 82vw);
-  }
-  .focus-rhythm-window,
-  .focus-chat-window,
-  .focus-music-window {
-    right: 0.65rem;
-    left: 0.65rem;
-    width: auto;
-  }
-  .focus-modes {
-    width: 100%;
-  }
-  .focus-task {
-    width: 100%;
-  }
+  .focus-top-button { flex: 0 1 2.7rem; min-width: 0; }
+  .focus-presence { padding-inline: .5rem; }
   .focus-modal__body { grid-template-columns: 1fr; }
   .focus-panel--wide { grid-column: auto; }
   .focus-week { height: 130px; }
+}
+@media (max-width: 980px) and (max-height: 780px) {
+  .focus-room {
+    --toolbar-height: 4rem;
+    --clock-size: min(calc(100vw - 108px), clamp(146px, calc(100dvh - 480px), 240px));
+  }
+  .focus-brand { display: none; }
+  .focus-topbar { padding-block: .6rem; }
+  .focus-top-actions { width: 100%; justify-content: center; }
+  .focus-shell { gap: .5rem; padding-block: .5rem; }
+  .focus-primary { gap: .5rem; }
+  .focus-toggle { height: 2.75rem; }
+  .focus-bg-arrow { top: calc(var(--toolbar-height) + .5rem + var(--clock-size) / 2); }
+  .focus-dock :deep(.floating-window__header) { padding-block: .45rem; }
+  .focus-chat-window {
+    min-height: 280px;
+    max-height: max(280px, calc(100dvh - var(--toolbar-height) - var(--clock-size) - 4.75rem));
+  }
 }
 </style>

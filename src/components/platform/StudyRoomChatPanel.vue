@@ -7,7 +7,7 @@
       <em v-if="chatError">{{ chatError }}</em>
     </div>
 
-    <div ref="listRef" class="study-chat-panel__list">
+    <div ref="listRef" class="study-chat-panel__list" @scroll.passive="onScroll">
       <p v-if="loading" class="study-chat-panel__hint">加载中…</p>
       <p v-else-if="!messages.length" class="study-chat-panel__hint">还没有人发言，来聊一句吧</p>
       <article
@@ -22,7 +22,7 @@
         <div>
           <div class="study-chat-panel__meta">
             <strong>{{ message.nickname || message.username || '匿名' }}</strong>
-            <time>{{ formatTime(message.created_at) }}</time>
+            <time :datetime="message.created_at" title="北京时间">{{ formatChatTime(message.created_at) }}</time>
           </div>
           <img
             v-if="message.message_type === 'sticker' && message.sticker_url"
@@ -85,10 +85,11 @@ import {
   openStudyRoomSocket,
   resolveMediaUrl,
 } from '../../api/platform.js'
+import { formatChatTime, mergeChatMessages } from '../../utils/chatMessages.js'
 import { chatStickers, stickerUrl } from '../../data/chatStickers.js'
 
 const messages = ref([])
-const draft = ref('')
+const draft = defineModel('draft', { type: String, default: '' })
 const onlineCount = ref(0)
 const socketReady = ref(false)
 const chatError = ref('')
@@ -99,6 +100,9 @@ const listRef = ref(null)
 
 let socket = null
 let historyRetryTimer = null
+let historyVersion = 0
+let followLatest = true
+let listObserver = null
 
 const canSend = computed(() => !!getPlatformToken() && socketReady.value)
 
@@ -107,28 +111,19 @@ function avatarStyle(message) {
   return url ? { backgroundImage: `url(${url})`, color: 'transparent' } : {}
 }
 
-function formatTime(iso) {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-}
-
 function messageStickerUrl(url) {
   return url?.startsWith('/myweb/') ? url : resolveMediaUrl(url)
 }
 
-function scrollToBottom() {
-  nextTick(() => {
-    if (listRef.value) listRef.value.scrollTop = listRef.value.scrollHeight
-  })
+function onScroll(event) {
+  const el = event.currentTarget
+  followLatest = el.scrollHeight - el.scrollTop - el.clientHeight < 48
 }
 
-function pushMessage(message) {
-  if (!message || message.id == null || message.is_deleted) return
-  if (messages.value.some(item => item.id === message.id)) return
-  messages.value.push(message)
-  scrollToBottom()
+function scrollToBottom() {
+  nextTick(() => {
+    if (followLatest && listRef.value) listRef.value.scrollTop = listRef.value.scrollHeight
+  })
 }
 
 function flashError(text) {
@@ -139,13 +134,17 @@ function flashError(text) {
 }
 
 async function loadHistory() {
+  const version = historyVersion
   loading.value = true
   try {
     const response = await fetchStudyRoomMessages({ limit: 50 })
-    messages.value = response?.data?.items || []
-    chatError.value = ''
+    // 连接建立后，迟到的 HTTP 响应不能覆盖更新的实时消息。
+    if (version !== historyVersion) return
+    messages.value = mergeChatMessages(response?.data?.items || [], messages.value)
+    chatError.value = getPlatformToken() ? '' : '登录后即可发言'
     scrollToBottom()
   } catch {
+    if (version !== historyVersion) return
     chatError.value = '聊天服务未连接，自动重试中'
     scheduleHistoryRetry()
   } finally {
@@ -194,10 +193,15 @@ function connectChat() {
     onError: () => { socketReady.value = false },
     onMessage: (data) => {
       if (data.type === 'history') {
-        messages.value = data.items || []
+        historyVersion++
+        clearTimeout(historyRetryTimer)
+        historyRetryTimer = null
+        loading.value = false
+        messages.value = mergeChatMessages([], data.items || [])
         scrollToBottom()
       } else if (data.type === 'msg' || data.type === 'restore') {
-        pushMessage(data)
+        messages.value = mergeChatMessages(messages.value, [data])
+        scrollToBottom()
       } else if (data.type === 'delete') {
         messages.value = messages.value.filter(item => item.id !== data.id)
       } else if (data.type === 'err') {
@@ -231,6 +235,8 @@ function sendSticker(sticker) {
 }
 
 onMounted(() => {
+  listObserver = new ResizeObserver(scrollToBottom)
+  listObserver.observe(listRef.value)
   void loadHistory()
   void loadProfile()
   void refreshOnline()
@@ -238,6 +244,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  historyVersion++
+  listObserver?.disconnect()
   socket?.close()
   socket = null
   if (historyRetryTimer) {
@@ -294,7 +302,8 @@ onBeforeUnmount(() => {
   display: grid;
   align-content: start;
   gap: 0.7rem;
-  height: 260px;
+  min-height: 0;
+  overscroll-behavior: contain;
   overflow-y: auto;
   padding: 0.8rem;
 }
@@ -338,10 +347,18 @@ onBeforeUnmount(() => {
 
 .study-chat-panel__meta {
   display: flex;
-  gap: 0.35rem;
+  flex-wrap: wrap;
+  gap: 0 0.45rem;
   align-items: baseline;
-  color: rgba(255, 255, 255, 0.52);
-  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.study-chat-panel__meta time {
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 0.65rem;
 }
 
 .study-chat-panel__message.mine .study-chat-panel__meta {
@@ -369,10 +386,10 @@ onBeforeUnmount(() => {
 
 .study-chat-panel__message img {
   display: block;
-  width: 72px;
-  height: 72px;
+  width: min(96px, 100%);
+  aspect-ratio: 1;
   margin-top: 0.25rem;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 10px;
 }
 
@@ -429,9 +446,9 @@ onBeforeUnmount(() => {
   right: 0;
   bottom: calc(100% - 0.3rem);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.35rem;
-  width: 184px;
+  width: min(218px, 100%);
   padding: 0.5rem;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
@@ -442,6 +459,7 @@ onBeforeUnmount(() => {
 }
 
 .study-chat-panel__stickers button {
+  min-width: 0;
   height: auto;
   padding: 0.25rem;
   background: rgba(255, 255, 255, 0.05);
@@ -450,6 +468,6 @@ onBeforeUnmount(() => {
 .study-chat-panel__stickers img {
   width: 100%;
   height: 34px;
-  object-fit: cover;
+  object-fit: contain;
 }
 </style>

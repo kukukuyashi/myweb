@@ -33,7 +33,7 @@
               <div class="chat-msg__body">
                 <div class="chat-msg__meta">
                   <strong class="chat-msg__name">{{ m.nickname || m.username || '匿名' }}</strong>
-                  <time class="chat-msg__time" :datetime="m.created_at" title="北京时间">{{ formatTime(m.created_at) }}</time>
+                  <time class="chat-msg__time" :datetime="m.created_at" title="北京时间">{{ formatChatTime(m.created_at) }}</time>
                 </div>
                 <img
                   v-if="m.message_type === 'sticker' && m.sticker_url"
@@ -152,6 +152,7 @@ import {
   openStudyRoomSocket,
   resolveMediaUrl,
 } from '../../api/platform.js'
+import { formatChatTime, mergeChatMessages } from '../../utils/chatMessages.js'
 import { chatStickers, stickerUrl } from '../../data/chatStickers.js'
 import { usePageMeta } from '../../composables/usePageMeta'
 
@@ -189,18 +190,6 @@ function avatarStyle(m) {
   return { backgroundImage: `url(${full})`, color: 'transparent' }
 }
 
-const chatTime = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai',
-  year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-})
-
-function formatTime(iso) {
-  if (!iso) return ''
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? '' : chatTime.format(date).replaceAll('/', '-')
-}
-
 function scrollToBottom() {
   nextTick(() => {
     const el = listRef.value
@@ -217,19 +206,9 @@ function onListScroll(ev) {
   }
 }
 
-// 和接口的 before 游标保持一致，历史、实时和恢复的消息都按 ID 正序排列。
-function mergeMessages(items) {
-  const byId = new Map(messages.value.map(m => [m.id, m]))
-  for (const item of items) {
-    if (item?.id != null && !item.is_deleted) byId.set(item.id, item)
-  }
-  messages.value = [...byId.values()].sort((a, b) => a.id - b.id)
-}
-
 function applyHistory(items) {
   if (!Array.isArray(items)) return
-  messages.value = []
-  mergeMessages(items)
+  messages.value = mergeChatMessages([], items)
   historyExhausted.value = items.length < 50
   stickToBottom = true
   scrollToBottom()
@@ -248,7 +227,7 @@ async function loadMoreHistory() {
     // 上方补入旧消息时，保持原来第一条消息在视口里的位置。
     const anchor = el.querySelector('.chat-msg')
     const top = anchor?.getBoundingClientRect().top
-    mergeMessages(items)
+    messages.value = mergeChatMessages(messages.value, items)
     historyExhausted.value = items.length < 50 || messages.value[0]?.id === oldestId
     await nextTick()
     if (anchor?.isConnected) el.scrollTop += anchor.getBoundingClientRect().top - top
@@ -318,7 +297,7 @@ function connectChat() {
       if (data.type === 'history') {
         applyHistory(data.items || [])
       } else if (data.type === 'msg' || data.type === 'restore') {
-        mergeMessages([data])
+        messages.value = mergeChatMessages(messages.value, [data])
         scrollToBottom()
       } else if (data.type === 'delete') {
         const id = data.id

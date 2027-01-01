@@ -34,7 +34,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps({
   eyebrow: { type: String, default: 'FLOATING WINDOW' },
@@ -52,6 +52,7 @@ const size = ref({
   width: props.width,
   height: props.height,
 })
+const compact = window.matchMedia('(max-width: 980px)')
 let dragStart = null
 let resizeStart = null
 
@@ -61,13 +62,24 @@ const windowStyle = computed(() => ({
   ...(size.value.height ? { height: `${size.value.height}px` } : {}),
 }))
 
+// 浮窗可能从顶部或底部对齐。以实际边界为准，始终让标题栏留在视口里。
+function moveTo(el, x, y) {
+  const rect = el.getBoundingClientRect()
+  const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))
+  const top = Math.max(80, Math.min(y, window.innerHeight - rect.height - 8))
+  offset.value = {
+    x: offset.value.x + left - rect.left,
+    y: offset.value.y + top - rect.top,
+  }
+}
+
 function startDrag(event) {
-  if (event.button !== 0 || event.target.closest('button')) return
+  if (compact.matches || event.button !== 0 || event.target.closest('button')) return
   dragStart = {
     pointerX: event.clientX,
     pointerY: event.clientY,
-    offsetX: offset.value.x,
-    offsetY: offset.value.y,
+    el: event.currentTarget.parentElement,
+    rect: event.currentTarget.parentElement.getBoundingClientRect(),
   }
   event.currentTarget.setPointerCapture(event.pointerId)
   window.addEventListener('pointermove', onDrag)
@@ -77,10 +89,9 @@ function startDrag(event) {
 
 function onDrag(event) {
   if (!dragStart) return
-  offset.value = {
-    x: dragStart.offsetX + event.clientX - dragStart.pointerX,
-    y: dragStart.offsetY + event.clientY - dragStart.pointerY,
-  }
+  moveTo(dragStart.el,
+    dragStart.rect.left + event.clientX - dragStart.pointerX,
+    dragStart.rect.top + event.clientY - dragStart.pointerY)
 }
 
 function stopDrag() {
@@ -91,14 +102,12 @@ function stopDrag() {
 }
 
 function startResize(event) {
-  if (event.button !== 0) return
+  if (compact.matches || event.button !== 0) return
   resizeStart = {
     pointerX: event.clientX,
     pointerY: event.clientY,
-    offsetX: offset.value.x,
-    offsetY: offset.value.y,
-    width: size.value.width ?? event.currentTarget.parentElement.offsetWidth,
-    height: size.value.height ?? event.currentTarget.parentElement.offsetHeight,
+    el: event.currentTarget.parentElement,
+    rect: event.currentTarget.parentElement.getBoundingClientRect(),
   }
   event.currentTarget.setPointerCapture(event.pointerId)
   window.addEventListener('pointermove', onResize)
@@ -106,17 +115,18 @@ function startResize(event) {
   window.addEventListener('pointercancel', stopResize)
 }
 
+function resizeBy(el, rect, dx, dy) {
+  size.value = {
+    width: Math.min(window.innerWidth - 16, Math.max(props.minWidth, rect.width + dx)),
+    height: Math.min(window.innerHeight - 88, Math.max(props.minHeight, rect.height + dy)),
+  }
+  nextTick(() => moveTo(el, rect.left, rect.top))
+}
+
 function onResize(event) {
   if (!resizeStart) return
-  const maxWidth = Math.max(props.minWidth, window.innerWidth - 16)
-  const maxHeight = Math.max(props.minHeight, window.innerHeight - 16)
-  const width = Math.min(maxWidth, Math.max(props.minWidth, resizeStart.width + event.clientX - resizeStart.pointerX))
-  const height = Math.min(maxHeight, Math.max(props.minHeight, resizeStart.height + event.clientY - resizeStart.pointerY))
-  size.value = { width, height }
-  offset.value = {
-    x: resizeStart.offsetX + width - resizeStart.width,
-    y: resizeStart.offsetY + height - resizeStart.height,
-  }
+  resizeBy(resizeStart.el, resizeStart.rect,
+    event.clientX - resizeStart.pointerX, event.clientY - resizeStart.pointerY)
 }
 
 function onResizeKeydown(event) {
@@ -129,15 +139,8 @@ function onResizeKeydown(event) {
     ArrowUp: [0, -step],
     ArrowDown: [0, step],
   }[event.key]
-  const currentWidth = size.value.width ?? event.currentTarget.parentElement.offsetWidth
-  const currentHeight = size.value.height ?? event.currentTarget.parentElement.offsetHeight
-  const width = Math.max(props.minWidth, currentWidth + delta[0])
-  const height = Math.max(props.minHeight, currentHeight + delta[1])
-  size.value = { width, height }
-  offset.value = {
-    x: offset.value.x + width - currentWidth,
-    y: offset.value.y + height - currentHeight,
-  }
+  const el = event.currentTarget.parentElement
+  resizeBy(el, el.getBoundingClientRect(), ...delta)
 }
 
 function stopResize() {
@@ -147,7 +150,17 @@ function stopResize() {
   window.removeEventListener('pointercancel', stopResize)
 }
 
+function resetPlacement() {
+  stopDrag()
+  stopResize()
+  offset.value = { x: 0, y: 0 }
+  size.value = { width: props.width, height: props.height }
+}
+
+onMounted(() => window.addEventListener('resize', resetPlacement))
+
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', resetPlacement)
   stopDrag()
   stopResize()
 })
@@ -253,5 +266,13 @@ onBeforeUnmount(() => {
 .floating-window__resize:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1px rgba(255, 209, 102, 0.35);
+}
+
+@media (max-width: 980px) {
+  .floating-window__header, .floating-window__header:active {
+    cursor: default;
+    touch-action: auto;
+  }
+  .floating-window__resize { display: none; }
 }
 </style>
