@@ -33,13 +33,13 @@
               <div class="chat-msg__body">
                 <div class="chat-msg__meta">
                   <strong class="chat-msg__name">{{ m.nickname || m.username || '匿名' }}</strong>
-                  <time class="chat-msg__time" :datetime="m.created_at">{{ formatTime(m.created_at) }}</time>
+                  <time class="chat-msg__time" :datetime="m.created_at" title="北京时间">{{ formatTime(m.created_at) }}</time>
                 </div>
                 <img
                   v-if="m.message_type === 'sticker' && m.sticker_url"
                   class="chat-msg__sticker"
                   :src="resolveMediaUrl(m.sticker_url)"
-                  :alt="m.content || 'sticker'"
+                  :alt="m.content || '表情'"
                   loading="lazy"
                 />
                 <p v-else class="chat-msg__text">{{ m.content }}</p>
@@ -189,26 +189,23 @@ function avatarStyle(m) {
   return { backgroundImage: `url(${full})`, color: 'transparent' }
 }
 
-function relativeTime(iso) {
-  if (!iso) return ''
-  const t = new Date(iso).getTime()
-  if (Number.isNaN(t)) return ''
-  const diff = Math.max(0, Date.now() - t)
-  if (diff < 45 * 1000) return '刚刚'
-  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)} 分钟前`
-  if (diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / 3600000)} 小时前`
-  const d = new Date(iso)
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-function formatTime(iso) { return relativeTime(iso) }
+const chatTime = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
 
-function scrollToBottom(force = false) {
-  const el = listRef.value
-  if (!el) return
-  if (force || stickToBottom) {
-    nextTick(() => { el.scrollTop = el.scrollHeight })
-  }
+function formatTime(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : chatTime.format(date).replaceAll('/', '-')
+}
+
+function scrollToBottom() {
+  nextTick(() => {
+    const el = listRef.value
+    if (el && stickToBottom) el.scrollTop = el.scrollHeight
+  })
 }
 
 function onListScroll(ev) {
@@ -220,34 +217,43 @@ function onListScroll(ev) {
   }
 }
 
-function pushIncoming(item) {
-  if (!item || item.id == null) return
-  if (item.is_deleted) return
-  if (messages.value.some((m) => m.id === item.id)) return
-  messages.value.push(item)
-  scrollToBottom()
+// 和接口的 before 游标保持一致，历史、实时和恢复的消息都按 ID 正序排列。
+function mergeMessages(items) {
+  const byId = new Map(messages.value.map(m => [m.id, m]))
+  for (const item of items) {
+    if (item?.id != null && !item.is_deleted) byId.set(item.id, item)
+  }
+  messages.value = [...byId.values()].sort((a, b) => a.id - b.id)
 }
 
 function applyHistory(items) {
   if (!Array.isArray(items)) return
-  for (const it of items) pushIncoming(it)
+  messages.value = []
+  mergeMessages(items)
   historyExhausted.value = items.length < 50
-  scrollToBottom(true)
+  stickToBottom = true
+  scrollToBottom()
 }
 
 async function loadMoreHistory() {
-  if (loadingHistory.value || historyExhausted.value) return
-  if (messages.value.length === 0) return
+  if (loadingHistory.value || historyExhausted.value || !messages.value.length) return
+  const oldestId = messages.value[0].id
   loadingHistory.value = true
   try {
-    const oldestId = messages.value[0].id
     const res = await fetchStudyRoomMessages({ before: oldestId, limit: 50 })
-    const items = (res && res.data && res.data.items) || []
-    const before = messages.value.length
-    for (const it of items) pushIncoming(it)
-    historyExhausted.value = items.length < 50 || messages.value.length === before
-  } catch (e) {
-    chatError.value = '加载历史失败'
+    const items = res?.data?.items || []
+    const el = listRef.value
+    if (!el || messages.value[0]?.id !== oldestId) return
+
+    // 上方补入旧消息时，保持原来第一条消息在视口里的位置。
+    const anchor = el.querySelector('.chat-msg')
+    const top = anchor?.getBoundingClientRect().top
+    mergeMessages(items)
+    historyExhausted.value = items.length < 50 || messages.value[0]?.id === oldestId
+    await nextTick()
+    if (anchor?.isConnected) el.scrollTop += anchor.getBoundingClientRect().top - top
+  } catch {
+    flashError('加载历史失败')
   } finally {
     loadingHistory.value = false
   }
@@ -310,17 +316,15 @@ function connectChat() {
     onError: () => { socketReady.value = false },
     onMessage: (data) => {
       if (data.type === 'history') {
-        messages.value = []
         applyHistory(data.items || [])
-      } else if (data.type === 'msg') {
-        pushIncoming(data)
+      } else if (data.type === 'msg' || data.type === 'restore') {
+        mergeMessages([data])
+        scrollToBottom()
       } else if (data.type === 'delete') {
         const id = data.id
         if (id != null) {
           messages.value = messages.value.filter((m) => m.id !== id)
         }
-      } else if (data.type === 'restore') {
-        pushIncoming(data)
       } else if (data.type === 'kick') {
         const myId = myUserId.value
         if (!myId || data.user_id === myId) {
@@ -466,7 +470,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-  scroll-behavior: smooth;
+  position: relative;
 }
 .chat-main__hint, .chat-main__empty {
   text-align: center;
@@ -475,6 +479,15 @@ onBeforeUnmount(() => {
   padding: 1.25rem 0;
 }
 
+.chat-main__hint {
+  position: absolute;
+  top: 0; left: 50%;
+  transform: translateX(-50%);
+  padding: .3rem .7rem;
+  background: var(--bg-paper);
+  border-radius: 6px;
+  z-index: 1;
+}
 .chat-msg {
   display: grid;
   grid-template-columns: 36px 1fr;
@@ -498,14 +511,14 @@ onBeforeUnmount(() => {
   background-size: cover; background-position: center;
   flex-shrink: 0;
 }
-.chat-msg__body { display: flex; flex-direction: column; min-width: 0; }
+.chat-msg__body { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .chat-msg__meta {
-  display: flex; gap: 0.5rem; align-items: baseline;
+  display: flex; flex-wrap: wrap; gap: 0 0.5rem; align-items: baseline; max-width: 100%;
   font-size: 0.75rem; color: var(--text-muted);
   margin-bottom: 0.2rem;
 }
-.chat-msg__name { color: var(--text); font-size: 0.85rem; font-weight: 600; }
-.chat-msg__time { font-family: var(--mono); font-size: 0.7rem; }
+.chat-msg__name { overflow-wrap: anywhere; color: var(--text); font-size: 0.85rem; font-weight: 600; }
+.chat-msg__time { white-space: nowrap; font-family: var(--mono); font-size: 0.7rem; }
 .chat-msg__text {
   margin: 0;
   display: inline-block;
@@ -522,7 +535,10 @@ onBeforeUnmount(() => {
   position: relative;
 }
 .chat-msg__sticker {
-  max-width: 140px; max-height: 140px;
+  /* 预留表情位置，避免 GIF 加载后把最新消息挤出视口。 */
+  width: min(140px, 100%);
+  aspect-ratio: 1;
+  object-fit: contain;
   border-radius: 8px;
   background: transparent;
 }
@@ -607,7 +623,7 @@ onBeforeUnmount(() => {
   display: grid; place-items: center;
 }
 .chat-input__emoji-item:hover { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
-.chat-input__emoji-item img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
+.chat-input__emoji-item img { width: 100%; height: 100%; object-fit: contain; border-radius: 4px; }
 @media (max-width: 600px) {
   .chat-input__emoji-panel { grid-template-columns: repeat(5, 1fr); max-width: 220px; }
 }
@@ -664,7 +680,7 @@ onBeforeUnmount(() => {
 }
 .chat-side__sticker:hover:not(:disabled) { border-color: var(--primary-color); transform: translateY(-1px); }
 .chat-side__sticker:disabled { opacity: 0.4; cursor: not-allowed; }
-.chat-side__sticker img { width: 100%; height: 100%; object-fit: cover; border-radius: 5px; }
+.chat-side__sticker img { width: 100%; height: 100%; object-fit: contain; border-radius: 5px; }
 .chat-side__note {
   margin: 0;
   font-size: 0.72rem;
