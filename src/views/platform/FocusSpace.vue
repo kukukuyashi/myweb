@@ -4,20 +4,7 @@
     :inert="settingsOpen"
     :class="[`focus-room--${currentMode}`, { 'focus-room--running': isRunning, 'focus-room--immersive': immersive, 'has-panel': chatWindowOpen || musicWindowOpen }]"
   >
-    <Transition name="focus-background-fade">
-      <video
-        :key="backgroundVideo"
-        class="focus-background"
-        :src="backgroundVideo"
-        :poster="backgroundPoster"
-        autoplay
-        muted
-        loop
-        playsinline
-        preload="auto"
-        aria-hidden="true"
-      ></video>
-    </Transition>
+    <div ref="backgroundHost" class="focus-background" aria-hidden="true"></div>
     <div class="focus-overlay" aria-hidden="true"></div>
 
     <header class="focus-topbar">
@@ -299,6 +286,9 @@
           </svg>
           {{ backgroundLabel }}
         </span>
+        <button v-if="retryLabel" type="button" class="focus-bg-arrow" :aria-label="retryLabel" :title="retryLabel" @click="retryVideo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8Z" fill="currentColor" /></svg>
+        </button>
         <button type="button" class="focus-bg-arrow focus-bg-arrow--prev" aria-label="上一张背景" title="上一张背景" @click="switchBackground(-1)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7" /></svg>
         </button>
@@ -479,7 +469,8 @@ import {
   fetchStudyRoomOnline,
   getPlatformToken,
 } from '../../api/platform'
-import { imgUrl } from '../../data/profile'
+import { focusStorageKey, readFocusState, sceneIndex, scenes } from '../../utils/focusVideo'
+import { useFocusBackground } from '../../composables/useFocusBackground'
 import { prefersNativeCursor, setNativeCursor } from '../../utils/cursorPreference'
 import { usePageMeta } from '../../composables/usePageMeta'
 
@@ -489,7 +480,6 @@ const modes = [
   { key: 'long', label: '长休息' },
 ]
 
-const storageKey = 'cyinc-focus-state'
 const musicStore = useMusicStore()
 const currentMusicTitle = computed(() =>
   musicStore.currentSong?.title || '未选曲 · 点击顶部 ♪ 打开音乐面板'
@@ -554,7 +544,10 @@ const newTask = ref('')
 const dailyGoal = ref(8)
 const tasks = ref([])
 const historyRows = ref([])
-const backgroundIndex = ref(1)
+const saved = readFocusState()
+const backgroundIndex = ref(sceneIndex(saved))
+const backgroundLabel = computed(() => scenes[backgroundIndex.value].label)
+const { host: backgroundHost, retryLabel, retryVideo } = useFocusBackground(backgroundIndex)
 let tickTimer = null
 let audioContext = null
 let notificationWorker = null
@@ -569,28 +562,6 @@ const chatTitle = computed(() =>
   '，' + onlineCount.value + ' 人在线' + (adminOnline.value ? '，站长也在' : '')
 )
 let onlinePollTimer = null
-
-const backgrounds = [
-  {
-    label: '灯下自习',
-    src: imgUrl('img/pomo-focus-background-2k.mp4'),
-    poster: imgUrl('img/pomo-focus-poster.webp'),
-  },
-  {
-    label: '窗边夜读',
-    src: imgUrl('img/pomo-anime-background-2k.mp4'),
-    poster: imgUrl('img/pomo-anime-poster.webp'),
-  },
-  {
-    label: '书房',
-    src: imgUrl('img/pomo-programming-background-2k.mp4'),
-    poster: imgUrl('img/pomo-programming-poster.webp'),
-  },
-]
-
-const backgroundVideo = computed(() => backgrounds[backgroundIndex.value % backgrounds.length].src)
-const backgroundPoster = computed(() => backgrounds[backgroundIndex.value % backgrounds.length].poster)
-const backgroundLabel = computed(() => backgrounds[backgroundIndex.value % backgrounds.length].label)
 
 const currentModeLabel = computed(() => modes.find(mode => mode.key === currentMode.value)?.label || '')
 const focusNumber = computed(() => Math.max(1, completedFocusCount.value + (currentMode.value === 'focus' ? 1 : 0)))
@@ -634,20 +605,14 @@ const weeklyFocusDays = computed(() => {
   }))
 })
 
-function readStoredState() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) || '{}')
-    if (saved.settings) settings.value = { ...settings.value, ...saved.settings }
-    if (typeof saved.taskLabel === 'string') taskLabel.value = saved.taskLabel
-    if (typeof saved.autoStart === 'boolean') autoStart.value = saved.autoStart
-    if (Number.isInteger(saved.completedFocusCount)) completedFocusCount.value = saved.completedFocusCount
-    if (saved.stats) stats.value = { ...stats.value, ...saved.stats }
-    if (Array.isArray(saved.tasks)) tasks.value = saved.tasks
-    if (saved.dailyGoal) dailyGoal.value = saved.dailyGoal
-    if (Number.isInteger(saved.backgroundIndex) && backgrounds[saved.backgroundIndex]) {
-      backgroundIndex.value = saved.backgroundIndex
-    }
-  } catch {}
+function restoreSettings() {
+  if (saved.settings) settings.value = { ...settings.value, ...saved.settings }
+  if (typeof saved.taskLabel === 'string') taskLabel.value = saved.taskLabel
+  if (typeof saved.autoStart === 'boolean') autoStart.value = saved.autoStart
+  if (Number.isInteger(saved.completedFocusCount)) completedFocusCount.value = saved.completedFocusCount
+  if (saved.stats) stats.value = { ...stats.value, ...saved.stats }
+  if (Array.isArray(saved.tasks)) tasks.value = saved.tasks
+  if (saved.dailyGoal) dailyGoal.value = saved.dailyGoal
 }
 
 function persistState() {
@@ -662,7 +627,7 @@ function persistState() {
     backgroundIndex: backgroundIndex.value,
   }
   try {
-    localStorage.setItem(storageKey, JSON.stringify(payload))
+    localStorage.setItem(focusStorageKey, JSON.stringify(payload))
   } catch {}
 }
 
@@ -931,7 +896,7 @@ async function toggleFullscreen() {
 }
 
 function switchBackground(step) {
-  backgroundIndex.value = (backgroundIndex.value + step + backgrounds.length) % backgrounds.length
+  backgroundIndex.value = (backgroundIndex.value + step + scenes.length) % scenes.length
 }
 
 // 保留倒计时、进度和本轮目标，正在编辑或操作面板时不收起控件。
@@ -1112,7 +1077,7 @@ watch([isRunning, taskFocused, settingsOpen, chatWindowOpen, musicWindowOpen, cu
 
 onMounted(() => {
   compactWindows.addEventListener('change', fitWindows)
-  readStoredState()
+  restoreSettings()
   remainingSeconds.value = totalSeconds.value
   syncMusicPlaylist()
   void loadLocalMusic()
@@ -1188,7 +1153,7 @@ usePageMeta({
 }
 .focus-room--short,
 .focus-room--long { --focus-accent: #b5defe; }
-.focus-background, .focus-overlay {
+.focus-background, .focus-background :deep(video), .focus-overlay {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1197,9 +1162,8 @@ usePageMeta({
   object-fit: cover;
   pointer-events: none;
 }
-.focus-background-fade-enter-active,
-.focus-background-fade-leave-active { transition: opacity .5s ease; }
-.focus-background-fade-enter-from, .focus-background-fade-leave-to { opacity: 0; }
+.focus-background { background-position: center; background-size: cover; }
+.focus-background :deep(video) { z-index: auto; }
 .focus-overlay {
   z-index: -1;
   background:
@@ -2068,7 +2032,8 @@ usePageMeta({
 }
 @media (max-width: 760px), (max-aspect-ratio: 4/5) {
   .focus-room { --clock: clamp(4.75rem, min(19vw, 11dvh), 7rem); }
-  .focus-background { object-position: 61% center; }
+  .focus-background { background-position: var(--scene-position, 61%) center; }
+  .focus-background :deep(video) { object-position: var(--scene-position, 61%) center; }
   .focus-overlay {
     background: linear-gradient(0deg, rgba(6, 14, 29, .95), rgba(6, 16, 30, .66) 50%, rgba(6, 16, 30, .46) 58%, rgba(8, 16, 28, .05) 71%, rgba(6, 10, 19, .70));
   }

@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { cancelFocusVideo, prepareFocusVideo } from '../utils/focusVideo'
 
 const routes = [
   {
@@ -35,6 +36,7 @@ const routes = [
   {
     path: '/app/pomo',
     name: 'FocusSpace',
+    beforeEnter: prepareFocusVideo,
     component: () => import('../views/platform/FocusSpace.vue')
   },
   {
@@ -245,5 +247,10 @@ const router = createRouter({
     }
   },
 })
+
+router.afterEach((to, from, failure) => {
+  if (failure || to.name !== 'FocusSpace') cancelFocusVideo()
+})
+router.onError(cancelFocusVideo)
 
 export default router
